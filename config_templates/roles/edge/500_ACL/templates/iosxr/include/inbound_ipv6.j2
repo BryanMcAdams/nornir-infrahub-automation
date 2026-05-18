@@ -1,0 +1,158 @@
+{# ============================================================ #}
+{# Inbound IPv6 ACL - Applied to all external peering intfs    #}
+{# Derived from Device dataclass: loopbacks, BGP peers, intfs  #}
+{# ============================================================ #}
+{% set peering_roles = ["peering_ipt", "peering_pni", "peering_ppni", "peering_ixp"] %}
+!
+{% set seq = [10] %}
+ipv6 access-list ACL_INBOUND_V6
+{# --- IPv6 ND/NS/PING/TRACERT --- #}
+ {{ seq[0] }} remark ** IPv6 ND/NS/PING/TRACERT **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit icmpv6 any any router-solicitation
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit icmpv6 any any router-advertisement
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit icmpv6 any any neighbor-advertisement
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit icmpv6 any any neighbor-solicitation
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit icmpv6 any any echo-reply
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit icmpv6 any any time-exceeded
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit icmpv6 any any echo
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{# --- Deny Bogons --- #}
+ {{ seq[0] }} remark ** Deny Bogons **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 host :: any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 host ::1 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 ::ffff:0.0.0.0/96 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 ::/96 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 100::/64 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 2001:10::/28 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 2001:db8::/32 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 fc00::/7 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 fe80::/10 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 fec0::/10 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} deny ipv6 ff00::/8 any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{# --- Permit Company Public IP space --- #}
+ {{ seq[0] }} remark ** Permit everything from MERIDIAN public IP space **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% for prefix in host.get("public_v6", []) %}
+ {{ seq[0] }} permit ipv6 {{ prefix }} any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endfor %}
+{# --- Permit Kentik BGP --- #}
+ {{ seq[0] }} remark ** Permit Kentik BGP peering to routers **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% if host.get("kentik", {}).get("peer_v6") %}
+ {{ seq[0] }} permit tcp host {{ host.get("kentik", {}).peer_v6 }} {{ host.get("nailup_v6") }} eq bgp
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp host {{ host.get("kentik", {}).peer_v6 }} eq bgp {{ host.get("nailup_v6") }}
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endif %}
+{# --- Deny traffic to all site router loopbacks --- #}
+ {{ seq[0] }} remark ** Deny all other traffic to routers **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% for ip in host.get("site_router_loopbacks_v6", []) %}
+ {{ seq[0] }} deny ipv6 any host {{ ip }}
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endfor %}
+{# --- Permit services for Edge hosts --- #}
+ {{ seq[0] }} remark ** Permit services needed for All Meridian Edge Hosts **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit udp any any eq domain
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit udp any eq domain any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% for prefix in host.get("public_v6", []) %}
+ {{ seq[0] }} permit tcp {{ prefix }} any eq 22
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp {{ prefix }} any eq 4421
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endfor %}
+ {{ seq[0] }} permit udp any eq ntp any
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp any any eq www
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp any any eq 443
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp any any eq 24797
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{# --- Permit caching server port --- #}
+ {{ seq[0] }} remark ** Permit services needed for Meridian Edge Caching Servers **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp any {{ host.get("nailup_v6") }} eq 6081
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{# --- Permit established flows --- #}
+ {{ seq[0] }} remark ** Permit all inbound flows that were initiated from inside **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp any {{ host.get("nailup_v6") }} established
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{# --- Per-Peer BGP ACL Entries (derived from BGP neighbors + logical interfaces) --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "ip_transit" and nbr.neighbor_address_v6 %}
+{% set nbr_desc = nbr.provider.name if nbr.provider else nbr.name %}
+{% for lif in device.logical_interfaces if lif.role in peering_roles and lif.provider and lif.provider.asn == nbr.remote_asn and lif.ipv6_address %}
+ {{ seq[0] }} remark ** Transit Peering for {{ nbr_desc }} **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp host {{ nbr.neighbor_address_v6 | ip }} eq bgp host {{ lif.ipv6_address | ip }}
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp host {{ nbr.neighbor_address_v6 | ip }} host {{ lif.ipv6_address | ip }} eq bgp
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endfor %}
+{% endfor %}
+{# --- PNI Peers --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "pni" and nbr.neighbor_address_v6 %}
+{% set nbr_desc = nbr.provider.name if nbr.provider else nbr.name %}
+{% for lif in device.logical_interfaces if lif.role in peering_roles and lif.provider and lif.provider.asn == nbr.remote_asn and lif.ipv6_address %}
+ {{ seq[0] }} remark ** PNI Peering for {{ nbr_desc }} **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp host {{ nbr.neighbor_address_v6 | ip }} eq bgp host {{ lif.ipv6_address | ip }}
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp host {{ nbr.neighbor_address_v6 | ip }} host {{ lif.ipv6_address | ip }} eq bgp
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endfor %}
+{% endfor %}
+{# --- PNI Orphan Peers --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "pni_orphan" and nbr.neighbor_address_v6 %}
+{% set nbr_desc = nbr.provider.name if nbr.provider else nbr.name %}
+{% for lif in device.logical_interfaces if lif.role in peering_roles and lif.provider and lif.provider.asn == nbr.remote_asn and lif.ipv6_address %}
+ {{ seq[0] }} remark ** PNI Orphan Peering for {{ nbr_desc }} **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp host {{ nbr.neighbor_address_v6 | ip }} eq bgp host {{ lif.ipv6_address | ip }}
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp host {{ nbr.neighbor_address_v6 | ip }} host {{ lif.ipv6_address | ip }} eq bgp
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endfor %}
+{% endfor %}
+{# --- IXP Peers (permit entire peering LAN) --- #}
+{% set seen_ixp = [] %}
+{% for nbr in device.bgp_neighbors if nbr.session_type in ("ixp", "route_server") and nbr.bgp_data.get("ixp_subnet_v6") %}
+{% set ixp_key = nbr.bgp_data.ixp_name ~ "_v6" %}
+{% if ixp_key not in seen_ixp %}
+{% set _ = seen_ixp.append(ixp_key) %}
+{% for lif in device.logical_interfaces if lif.role == "peering_ixp" and lif.ipv6_address %}
+ {{ seq[0] }} remark ** IXP Peering for {{ nbr.bgp_data.get("ixp_name", "") }} **
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp {{ nbr.bgp_data.ixp_subnet_v6 }} eq bgp host {{ lif.ipv6_address | ip }}
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+ {{ seq[0] }} permit tcp {{ nbr.bgp_data.ixp_subnet_v6 }} host {{ lif.ipv6_address | ip }} eq bgp
+{% set _ = seq.__setitem__(0, seq[0] + 10) %}
+{% endfor %}
+{% endif %}
+{% endfor %}
+!
+!

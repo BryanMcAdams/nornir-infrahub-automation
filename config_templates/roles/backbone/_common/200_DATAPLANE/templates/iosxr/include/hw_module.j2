@@ -1,0 +1,6 @@
+{% for location in host.data.port_hw_module %}
+{% set instance = location.instance %}
+{% for port in location.port_ranges %}
+hw-module port-range {{ port.port }} {{ port.port }} instance {{ instance }} location {{ location.location }} mode {{ port.mode }}
+{% endfor %}
+{% endfor %}

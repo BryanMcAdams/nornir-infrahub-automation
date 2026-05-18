@@ -1,0 +1,53 @@
+!
+{% for interface in host.data.services.l3_interfaces %}
+{% set inter_data = {
+  'remote': interface.remote,
+  'remote_int': interface.remote_int,
+  'peer': interface.isp,
+  'cid': interface.cid,
+  'vrf': interface.vrf
+} %}
+{% if interface.vlan != 0 %}
+interface {{ interface.name }}
+{% if "Loopback" not in interface.name %}
+  mtu 9114
+{% endif %}
+  no shutdown
+!
+interface {{ interface.name }}.{{ interface.vlan }}
+  description{% for k, v in inter_data.items() if v is defined %} [{{ k }}:{{ v }}]{% endfor +%}
+  mtu 9114
+  vrf {{ interface.vrf }}
+  encapsulation dot1q {{ interface.vlan }}
+  ipv4 address {{ interface.ipv4 }}
+  ipv4 unreachables disable
+  ipv6 address {{ interface.ipv6 }}
+  ipv6 nd prefix default no-adv
+  ipv6 nd suppress-ra
+  ipv6 address fe80::{{ "bb01" if "01" in host.name else "bb02" }}  link-local
+{% if host.data.netflow %}
+  flow ipv4 monitor ccni sampler ccni-sampler ingress
+{% endif %}
+  load-interval 30
+  no shutdown
+!
+{% else -%}
+interface {{ interface.name }}
+  description{% for k, v in inter_data.items() if v is defined %} [{{ k }}:{{ v }}]{% endfor +%}
+{% if "Loopback" not in interface.name %}
+  mtu 9114
+  ipv4 unreachables disable
+  ipv6 nd prefix default no-adv
+  ipv6 nd suppress-ra
+{% endif %}
+  vrf {{ interface.vrf }}
+  ipv4 address {{ interface.ipv4 }}
+  {% if interface.ipv6 is defined and interface.ipv6 -%}
+  ipv6 address {{ interface.ipv6 }}
+  ipv6 address fe80::{{ "bb01" if "01" in host.name else "bb02" }} link-local
+  {% endif -%}
+  no shutdown
+!
+{% endif %}
+{% endfor %}
+!

@@ -1,0 +1,16 @@
+{# Configure uplink interfaces with BoB #}
+{% for interface in host.data.network_interfaces %}
+interface {{ interface.name }}
+{% if host.get("site", "") | upper == "EWR1" or "IAD1"%}
+  port-channel bfd track-member-link
+  port-channel bfd start 60
+  {% if host.data.role in ['leaf', 'routeserver'] or 'fabric' in (interface.remote | default('') | lower) -%}
+  port-channel bfd destination {{ interface.ipv4 | ip }}
+  {% else -%}
+  port-channel bfd destination {{ interface.ipv4 | peer_ip }}
+  {% endif -%}
+{% else %}
+  isis bfd
+{% endif %}
+!
+{% endfor %}

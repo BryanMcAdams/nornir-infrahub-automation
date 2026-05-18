@@ -1,0 +1,12 @@
+router isis {{ host.get("site", "") | upper }}
+{% for interface in host.data.underlay_loopbacks if interface.name | upper == "LOOPBACK0" %}
+{% set o = (interface.ipv4 | ip | string).split('.') %}
+{% set last_two = (o[2] | int) * 256 + (o[3] | int) %}
+  net 49.0001.0010.{{ "%04d" % (o[1] | int) }}.{{ "%04d" % last_two }}.00
+{% endfor %}
+  is-type level-2
+  authentication-type md5 level-2
+  authentication key-chain ISIS_KEYCHAIN level-2
+  reference-bandwidth 100 Gbps
+  address-family ipv4 unicast
+  address-family ipv6 unicast

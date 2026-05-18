@@ -1,0 +1,210 @@
+hostname {{ host.name }}
+!
+no aaa root
+!
+hardware access-list mechanism tcam
+!
+alias inet-edge-routes
+    10 echo ---show platform fap ip route---
+    20 show platform fap ip route
+    30 echo ---show platform fap ipv6 route---
+    40 show platform fap ipv6 route
+    50 echo ---show ip bgp vrf all---
+    70 echo ---show ipv6 bgp vrf all---
+    80 show ipv6 bgp vrf all
+    90 echo ---show kernel ip route vrf all---
+    100 show kernel ip route vrf all
+    110 echo ---show kernel ipv6 route vrf all---
+    120 show kernel ipv6 route vrf all
+    130 echo ---show ip route vrf all---
+    140 show ip route vrf all
+    150 echo ---show ipv6 route vrf all---
+    160 show ipv6 route vrf all
+!
+schedule inet-edge-routes interval 1440 timeout 30 max-log-files 7 command inet-edge-routes
+schedule tech-support interval 1440 timeout 30 max-log-files 10 command show tech-support
+!
+ip dhcp relay information option
+!
+errdisable recovery cause bpduguard
+errdisable recovery cause link-flap
+errdisable recovery interval 600
+!
+hardware access-list update default-result permit
+hardware counter feature multicast ipv4
+!
+service routing protocols model multi-agent
+!
+queue-monitor length notifying
+queue-monitor length tx-latency
+!
+ip domain lookup source-interface Management1
+ip domain lookup vrf management source-interface Management1
+!
+service routing configuration route-map set-operations sequential
+!
+platform sand multicast replication default ingress
+!
+logging buffered 65535
+no logging console
+logging monitor debugging
+!
+{% for server in host.get("logging_servers", []) %}
+logging vrf management host {{ server }} {{ host.get("logging_port", []) }}
+{% endfor %}
+!
+logging format hostname fqdn
+logging facility syslog
+logging source-interface Management1
+!
+!
+spanning-tree mode mstp
+no spanning-tree vlan-id 4094
+spanning-tree root super
+!
+service unsupported-transceiver MeridianStreaming a8c8e8b9
+!
+system l1
+    unsupported speed action error
+    unsupported error-correction action error
+!
+vrf instance management
+   rd 100:100
+!
+banner login
+
+==========================================================================
+UNAUTHORIZED ACCESS TO THIS NETWORK DEVICE IS PROHIBITED.
+
+You must have explicit permission to access or configure this device.
+
+Please log in using your account.
+
+All activities performed on this device may be logged, and violations of
+this policy may result in disciplinary action, and may be reported to law
+enforcement. There is no right to privacy on this device.
+==========================================================================
+
+EOF
+!
+management api http-commands
+    protocol unix-socket
+    no shutdown
+    !
+    vrf management
+        no shutdown
+        ip access-group ACL_MGMT_ACCESS
+!
+management console
+   idle-timeout 7
+!
+management api gnmi
+    transport grpc default
+        ssl profile gnmi
+        port 50051
+        vrf management
+        notification timestamp send-time
+    provider eos-native
+!
+ip access-list ACL_MERIDIAN_CONTROL_PLANE
+    counters per-entry
+    10 permit icmp any any
+    20 permit ip any any tracked
+    30 permit udp any any eq bfd ttl eq 255
+    40 permit udp any any eq bfd-echo ttl eq 254
+    50 permit udp any any eq multihop-bfd
+    60 permit udp any any eq micro-bfd
+    70 permit ospf any any
+    80 permit tcp any any eq ssh telnet www snmp bgp https msdp ldp netconf-ssh gnmi
+    90 permit udp any any eq bootps bootpc ntp snmp rip ldp
+    100 permit tcp any any eq mlag ttl eq 255
+    110 permit udp any any eq mlag ttl eq 255
+    120 permit vrrp any any
+    130 permit ahp any any
+    140 permit pim any any
+    150 permit igmp any any
+    160 permit tcp any any range 5900 5910
+    170 permit tcp any any range 50000 50100
+    180 permit udp any any range 51000 51100
+    190 permit tcp any any eq 3333
+    200 permit tcp any any eq nat ttl eq 255
+    210 permit tcp any eq bgp any
+    220 permit rsvp any any
+    230 permit tcp any any eq 8080
+!
+ip access-list standard ACL_MGMT_ACCESS
+  10 remark ** ADM1 Util, DMZ and NMS **
+  20 permit ip 10.1.240.0/24 any 
+  30 permit ip 10.1.120.0/23 any 
+  40 permit ip 10.1.192.0/23 any 
+  50 remark ** ADM2 Util, DMZ and NMS **
+  60 permit ip 10.2.240.0/24 any 
+  70 permit ip 10.2.120.0/23 any 
+  80 permit ip 10.2.192.0/23 any 
+  90 remark ** ADM3 Util, DMZ and NMS **
+  100 permit ip 10.3.240.0/24 any 
+  110 permit ip 10.3.120.0/23 any 
+  120 permit ip 10.3.192.0/23 any 
+  130 remark ** ADM4 Util, DMZ and NMS **
+  140 permit ip 10.4.240.0/24 any 
+  150 permit ip 10.4.120.0/23 any 
+  160 permit ip 10.4.192.0/23 any 
+  170 remark ** ADM5 Util, DMZ and NMS **
+  180 permit ip 10.5.240.0/24 any 
+  190 permit ip 10.5.120.0/23 any 
+  200 permit ip 10.5.192.0/23 any 
+  210 remark ** ADM6 Util, DMZ and NMS **
+  220 permit ip 10.6.240.0/24 any 
+  230 permit ip 10.6.120.0/23 any 
+  240 permit ip 10.6.192.0/23 any 
+  250 remark ** ADM7 Util, DMZ and NMS **
+  260 permit ip 10.7.240.0/24 any 
+  270 permit ip 10.7.120.0/23 any 
+  280 permit ip 10.7.192.0/23 any 
+  290 remark ** IAD1 NMS **
+  300 permit ip 10.167.40.0/24 any 
+  310 permit ip 10.167.128.0/23 any 
+  320 remark ** LAS1 NMS **
+  330 permit ip 10.166.40.0/24 any 
+  340 permit ip 10.166.128.0/23 any 
+  350 remark ** AMS1 NMS **
+  360 permit ip 10.186.32.0/23 any 
+!
+ip routing
+no ip routing vrf management
+!
+ipv6 unicast-routing
+!
+system control-plane
+    ip access-group ACL_MERIDIAN_CONTROL_PLANE vrf management in
+!
+maintenance
+    profile bgp MP_PEERS
+        initiator route-map RM_MAINTENANCE inout
+    profile bgp MP_PEERS default
+    !
+    unit System
+!
+route-map RM_MAINTENANCE permit 10
+    set community GSHUT additive
+    set local-preference 0
+!
+ip tacacs vrf management source-interface Management1
+tacacs-server timeout 30
+!
+management ssh
+    ip access-group ACL_MGMT_ACCESS in
+    !
+    vrf management
+        no shutdown
+!
+management tech-support
+    policy show tech-support
+        exclude command show ip bgp vrf all
+        exclude command show ip route vrf all detail
+        exclude command show ipv6 bgp vrf all
+        exclude command show ipv6 route vrf all detail
+        exclude command show kernel ip route vrf all
+        exclude command show kernel ipv6 route vrf all
+        exclude command show platform fap ip route
+        exclude command show platform fap ipv6 route

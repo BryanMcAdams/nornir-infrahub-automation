@@ -1,0 +1,11 @@
+username admin password 5 $5$LJKAAL$Ym1ttErxOYpG4sJ6aZPGqteha5z691bWK5bOsZlW7x2  role network-admin
+username netadmin password 5 $5$LBCDIH$T5kmKgy3iGCRtTbC/m9EZKgm/5W10m5YY3YJD7eyYoA  role network-admin
+!
+interface mgmt0
+  description OOB_MANAGEMENT
+  vrf member management
+  ip address {{ host.data.management_v4 }}
+  ipv6 address {{ host.data.management_v6 }}
+!
+vrf context management
+  ip route 0.0.0.0/0 {{ host.data.management_gw }}

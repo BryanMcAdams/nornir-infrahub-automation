@@ -1,0 +1,27 @@
+route-map RM_PASS_ALL permit 10
+!
+router bgp {{ host.get('pods')[host.data.pod] }}
+  bgp asn notation asdot
+{% for interface in host.data.underlay_loopbacks if interface.name | upper == "LOOPBACK0" %}
+  router-id {{ interface.ipv4 | ip }}
+{% endfor %}
+  update wait-for-convergence
+  update wait-install
+  no bgp default ipv4-unicast
+  bgp missing-policy direction in action deny-in-out
+  bgp missing-policy direction out action deny-in-out
+  maximum-paths 8 ecmp 8
+  neighbor EVPN_ROUTE_SERVERS peer group
+  neighbor EVPN_ROUTE_SERVERS remote-as {{ host.get('route_server_asn')[host.data.pod] }}
+  neighbor EVPN_ROUTE_SERVERS update-source Loopback0
+  neighbor EVPN_ROUTE_SERVERS allowas-in 1
+  neighbor EVPN_ROUTE_SERVERS ebgp-multihop 3
+  neighbor EVPN_ROUTE_SERVERS send-community
+  neighbor EVPN_ROUTE_SERVERS maximum-routes 0
+  {% for route_server in host.get('route_servers')[host.data.pod] -%}
+  neighbor {{ route_server.ipv4 }} peer group EVPN_ROUTE_SERVERS
+  neighbor {{ route_server.ipv4 }} description {{ route_server.name }}
+  {% endfor %}
+  !
+  address-family evpn
+      neighbor EVPN_ROUTE_SERVERS activate

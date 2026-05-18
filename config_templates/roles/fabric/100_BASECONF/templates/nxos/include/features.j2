@@ -1,0 +1,31 @@
+feature nxapi
+feature bash-shell
+feature scp-server
+feature tacacs+
+cfs eth distribute
+feature pim
+feature isis
+feature grpc
+feature openconfig
+feature udld
+feature lacp
+feature ptp
+feature lldp
+feature bfd
+feature telemetry
+{% if host.data.role == "leaf" %}
+nv overlay evpn
+feature bgp
+feature interface-vlan
+feature vn-segment-vlan-based
+feature dhcp
+feature vpc
+feature vrrpv3
+feature nv overlay
+{% elif host.data.role == "routeserver" %}
+nv overlay evpn
+feature bgp
+feature vn-segment-vlan-based
+feature nv overlay
+{% endif %}
+!

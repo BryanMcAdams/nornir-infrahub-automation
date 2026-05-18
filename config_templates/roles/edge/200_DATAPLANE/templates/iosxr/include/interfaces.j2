@@ -1,0 +1,207 @@
+{# Role name mapping for external peering descriptions #}
+{% set role_short = {"peering_ipt": "ipt", "peering_pni": "pni", "peering_ppni": "ppni", "peering_ixp": "ixp"} %}
+{# ============================================================ #}
+{# Internal Interfaces (xb links: edge-pair)                     #}
+{# ============================================================ #}
+{% for lif in device.logical_interfaces if lif.role == "internal" %}
+{% if lif.interface_type == "bundle" %}
+{% set iface_name = lif.name %}
+{% elif lif.physical_interfaces %}
+{% set iface_name = lif.physical_interfaces[0].name or lif.name %}
+{% else %}
+{% set iface_name = lif.name %}
+{% endif %}
+{% set inter_data = {
+  'remote': lif.remote_device or "",
+  'remote_int': "BE" ~ lif.name | replace("Bundle-Ether", "") if lif.remote_device and lif.interface_type == "bundle" else ""
+} %}
+interface {{ iface_name }}
+ description [role: xb]{% for k, v in inter_data.items() if v %} [{{ k }}:{{ v }}]{% endfor +%}
+ mtu 9214
+{% if lif.ipv4_address %}
+ ipv4 address {{ lif.ipv4_address }}
+{% endif %}
+ load-interval 30
+{% if lif.enabled %}
+ no shutdown
+{% else %}
+ shutdown
+{% endif %}
+!
+{% endfor %}
+!
+{# ============================================================ #}
+{# Internal Bundle Members (physical links for xb bundles)      #}
+{# ============================================================ #}
+{% for lif in device.logical_interfaces if lif.role == "internal" and lif.interface_type == "bundle" %}
+{% set bid = lif.name | replace("Bundle-Ether", "") | int %}
+{% for member in lif.physical_interfaces %}
+{% set inter_data = {
+  'remote': member.peer_name or "",
+  'remote_int': member.remote_interface or ""
+} %}
+interface {{ member.name }}
+ description [role: xb, phy] [bundle: BE{{ bid }}]{% for k, v in inter_data.items() if v %} [{{ k }}:{{ v }}]{% endfor +%}
+ bundle id {{ bid }} mode active
+ lldp
+  enable
+ !
+ carrier-delay up 0 down 0
+ load-interval 30
+{% if member.enabled %}
+ no shutdown
+{% else %}
+ shutdown
+{% endif %}
+!
+{% endfor %}
+{% endfor %}
+!
+{# ============================================================ #}
+{# External Peering Interfaces (ipt, pni, ppni, ixp)           #}
+{# ============================================================ #}
+{% for lif in device.logical_interfaces if lif.role in ["peering_ipt", "peering_pni", "peering_ppni", "peering_ixp"] %}
+{% set provider_name = lif.provider.name if lif.provider else "" %}
+{% set provider_asn = lif.provider.asn if lif.provider else "" %}
+{% set yaml_role = role_short.get(lif.role, lif.role) %}
+{% if lif.interface_type == "bundle" or not lif.physical_interfaces %}
+{% set iface_name = lif.name %}
+{% else %}
+{% set iface_name = lif.physical_interfaces[0].name or lif.name %}
+{% endif %}
+{% set inter_data = {
+  'role': yaml_role,
+  'peer_name': provider_name,
+  'asn': provider_asn,
+  'cid': lif.circuit_id or ""
+} %}
+{% if lif.vlan_id %}
+{# --- Bundle/interface with VLAN: bare parent + dot1q sub-interface --- #}
+interface {{ iface_name }}
+ description{% for k, v in inter_data.items() if v %} [{{ k }}:{{ v }}]{% endfor +%}
+ mtu 9214
+ load-interval 30
+{% if lif.enabled %}
+ no shutdown
+{% else %}
+ shutdown
+{% endif %}
+!
+interface {{ iface_name }}.{{ lif.vlan_id }}
+ description{% for k, v in inter_data.items() if v %} [{{ k }}:{{ v }}]{% endfor +%}
+ encapsulation dot1q {{ lif.vlan_id }}
+{% if lif.ipv4_address %}
+ ipv4 address {{ lif.ipv4_address }}
+{% endif %}
+{% if lif.ipv6_address %}
+ ipv6 address {{ lif.ipv6_address }}
+{% endif %}
+{% if lif.role == "peering_ixp" %}
+ ipv6 nd suppress-ra
+ ipv6 nd prefix default no-autoconfig no-onlink
+{% endif %}
+ ipv4 access-group ACL_INBOUND_V4 ingress
+ ipv6 access-group ACL_INBOUND_V6 ingress
+{% if device.sflow %}
+ flow ipv4 monitor FMM_EDGE_V4 sampler SM_EDGE ingress
+ flow ipv6 monitor FMM_EDGE_V6 sampler SM_EDGE ingress
+{% endif %}
+ load-interval 30
+{% if lif.enabled %}
+ no shutdown
+{% else %}
+ shutdown
+{% endif %}
+!
+{% else %}
+{# --- Standard interface: IPs directly on parent --- #}
+interface {{ iface_name }}
+ description{% for k, v in inter_data.items() if v %} [{{ k }}:{{ v }}]{% endfor +%}
+ mtu 9214
+{% if lif.ipv4_address %}
+ ipv4 address {{ lif.ipv4_address }}
+{% endif %}
+{% if lif.ipv6_address %}
+ ipv6 address {{ lif.ipv6_address }}
+{% endif %}
+{% if lif.role == "peering_ixp" %}
+ ipv6 nd suppress-ra
+ ipv6 nd prefix default no-autoconfig no-onlink
+{% endif %}
+ ipv4 access-group ACL_INBOUND_V4 ingress
+ ipv6 access-group ACL_INBOUND_V6 ingress
+{% if device.sflow %}
+ flow ipv4 monitor FMM_EDGE_V4 sampler SM_EDGE ingress
+ flow ipv6 monitor FMM_EDGE_V6 sampler SM_EDGE ingress
+{% endif %}
+ load-interval 30
+{% if lif.enabled %}
+ no shutdown
+{% else %}
+ shutdown
+{% endif %}
+!
+{% endif %}
+{% endfor %}
+!
+{# ============================================================ #}
+{# External Bundle Members (physical links for peering bundles) #}
+{# ============================================================ #}
+{% for lif in device.logical_interfaces if lif.role in ["peering_ipt", "peering_pni", "peering_ppni", "peering_ixp"] and lif.interface_type == "bundle" %}
+{% set bid = lif.name | replace("Bundle-Ether", "") | int %}
+{% set provider_name = lif.provider.name if lif.provider else "" %}
+{% set provider_asn = lif.provider.asn if lif.provider else "" %}
+{% set yaml_role = role_short.get(lif.role, lif.role) %}
+{% for member in lif.physical_interfaces %}
+{% set inter_data = {
+  'role': yaml_role,
+  'peer_name': provider_name,
+  'asn': provider_asn
+} %}
+interface {{ member.name }}
+ description [phy] [bundle: BE{{ bid }}]{% for k, v in inter_data.items() if v %} [{{ k }}:{{ v }}]{% endfor +%}
+ bundle id {{ bid }} mode active
+{% if member.lldp_disable %}
+ lldp
+  transmit disable
+  receive disable
+ !
+{% endif %}
+ carrier-delay up 0 down 0
+ load-interval 30
+{% if member.enabled %}
+ no shutdown
+{% else %}
+ shutdown
+{% endif %}
+!
+{% endfor %}
+{% endfor %}
+!
+{# ============================================================ #}
+{# Host (Server) Interfaces - L3 routed ports                   #}
+{# ============================================================ #}
+{% for phys in device.server_interfaces %}
+{% set inter_data = {
+  'remote': phys.peer_name or "",
+  'remote_int': phys.remote_interface or ""
+} %}
+interface {{ phys.name }}
+ description [role: host]{% for k, v in inter_data.items() if v %} [{{ k }}:{{ v }}]{% endfor +%}
+ mtu 9214
+{% if phys.ipv4_address %}
+ ipv4 address {{ phys.ipv4_address }}
+{% endif %}
+{% if phys.ipv6_address %}
+ ipv6 address {{ phys.ipv6_address }}
+{% endif %}
+ load-interval 30
+{% if phys.enabled %}
+ no shutdown
+{% else %}
+ shutdown
+{% endif %}
+!
+{% endfor %}
+!
+!

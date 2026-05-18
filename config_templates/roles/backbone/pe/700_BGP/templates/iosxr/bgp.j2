@@ -1,0 +1,7 @@
+{% if host.data.bgp_rr %}
+{% include "include/bgp_rr.j2" %}
+{% endif %}
+{% if host.data.bgp_rrc %}
+{% include "include/rpl.j2" %}
+{% include "include/bgp.j2" %}
+{% endif %}

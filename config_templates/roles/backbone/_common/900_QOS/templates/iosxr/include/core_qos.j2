@@ -1,0 +1,313 @@
+{#CORE Class Matching (ingress from MPLS Core)#}
+!
+class-map match-any CMAP-CORE-CRITICAL
+ description CMAP-CRITICAL CS7
+ match dscp 56 
+ match mpls experimental topmost 7 
+ end-class-map
+! 
+class-map match-any CMAP-CORE-ROUTING-CONTROL
+ description Routing Control CS6
+ match dscp 48 
+ match mpls experimental topmost 6 
+ end-class-map
+! 
+class-map match-any CMAP-CORE-PLATINUM
+ description CMAP-PLATINUM EF
+ match dscp 46 
+ match mpls experimental topmost 5 
+ end-class-map
+! 
+class-map match-any CMAP-CORE-GOLD
+ description CMAP-GOLD CS5
+ match dscp 40 
+ match mpls experimental topmost 4 
+ end-class-map
+! 
+class-map match-any CMAP-CORE-SILVER
+ description CMAP-SILVER CS4
+ match dscp 32 
+ match mpls experimental topmost 3 
+ end-class-map
+! 
+class-map match-any CMAP-CORE-BRONZE
+ description CMAP-BRONZE CS3
+ match dscp 24 
+ match mpls experimental topmost 2 
+ end-class-map
+! 
+class-map match-any CMAP-CORE-SCAVENGER
+ description Lowest Priority Traffic (CS1)
+ match dscp 8 
+ match mpls experimental topmost 1 
+ end-class-map
+! 
+{#CE Class Matching (Ingress from CE)#}
+{% if host.data.role == 'ProviderEdge' %}
+!
+ipv4 access-list ACL_MCAST_PLATINUM
+ 10 permit ipv4 any 239.0.0.0 0.255.255.255
+!
+class-map match-any CMAP-CE-GOLD
+ description CMAP-GOLD CS5
+ match dscp 40 
+ end-class-map
+! 
+class-map match-any CMAP-CE-BRONZE
+ description CMAP-BRONZE CS3
+ match dscp 24 
+ end-class-map
+! 
+class-map match-any CMAP-CE-SILVER
+ description CMAP-SILVER CS4
+ match dscp 32 
+ end-class-map
+! 
+class-map match-any CMAP-CE-CRITICAL
+ description CMAP-CRITICAL CS7
+ match dscp 56 
+ end-class-map
+! 
+class-map match-any CMAP-CE-PLATINUM
+ description CMAP-PLATINUM EF
+ match dscp 46 
+ match access-group ipv4 ACL_MCAST_PLATINUM
+ end-class-map
+! 
+class-map match-any CMAP-CE-SCAVENGER
+ description Lowest Priority Traffic (CS1)
+ match dscp 8
+ end-class-map
+! 
+class-map match-any CMAP-CE-ROUTING-CONTROL
+ description Routing Control CS6
+ match dscp 48 
+ end-class-map
+{% endif %}
+{#Match, and map to Traffic-Class (egress)#}
+class-map match-any CMAP-QG1
+ match qos-group 1 
+ end-class-map
+! 
+class-map match-any CMAP-QG2
+ match qos-group 2 
+ end-class-map
+! 
+class-map match-any CMAP-QG3
+ match qos-group 3 
+ end-class-map
+! 
+class-map match-any CMAP-QG4
+ match qos-group 4 
+ end-class-map
+! 
+class-map match-any CMAP-QG5
+ match qos-group 5 
+ end-class-map
+! 
+class-map match-any CMAP-QG6
+ match qos-group 6 
+ end-class-map
+! 
+class-map match-any CMAP-QG7
+ match qos-group 7 
+ end-class-map
+!
+class-map match-any CMAP-TC0
+ description Best Effort
+ match traffic-class 0
+ end-class-map
+!
+class-map match-any CMAP-TC1
+ description Scavenger
+ match traffic-class 1
+ end-class-map
+! 
+class-map match-any CMAP-TC2
+ description Bronze
+ match traffic-class 2
+ end-class-map
+! 
+class-map match-any CMAP-TC3
+ description Silver
+ match traffic-class 3
+ end-class-map
+! 
+class-map match-any CMAP-TC4
+ description Gold
+ match traffic-class 4
+ end-class-map
+! 
+class-map match-any CMAP-TC5
+ description Platinum
+ match traffic-class 5
+ end-class-map
+! 
+class-map match-any CMAP-TC6
+ description Routing Control
+ match traffic-class 6
+ end-class-map
+! 
+class-map match-any CMAP-TC7
+ description Critical
+ match traffic-class 7
+ end-class-map
+
+{#Policy Maps#}
+{#Match on Traffic-Class and Queue (egress towards MPLS Core AND Towards CE)#}
+!
+policy-map PM-CORE-MARK-OUT
+ class CMAP-QG1
+  set mpls experimental topmost 1
+ ! 
+ class CMAP-QG2
+  set mpls experimental topmost 2
+ ! 
+ class CMAP-QG3
+  set mpls experimental topmost 3
+ ! 
+ class CMAP-QG4
+  set mpls experimental topmost 4
+ ! 
+ class CMAP-QG5
+  set mpls experimental topmost 5
+ ! 
+ class CMAP-QG6
+  set mpls experimental topmost 6
+ ! 
+ class CMAP-QG7
+  set mpls experimental topmost 7
+ ! 
+ class class-default
+  set mpls experimental topmost 0
+ ! 
+ end-policy-map
+!         
+policy-map PM-CORE-QUEUE-OUT
+ class CMAP-TC1
+  bandwidth remaining ratio 1 
+ ! 
+ class CMAP-TC2
+  bandwidth remaining ratio 10 
+ ! 
+ class CMAP-TC3
+  bandwidth remaining ratio 15 
+ ! 
+ class CMAP-TC4
+  bandwidth remaining ratio 20 
+ ! 
+ class CMAP-TC5
+  priority level 3 
+  shape average percent 50
+ ! 
+ class CMAP-TC6
+  priority level 2 
+  shape average percent 5 
+ ! 
+ class CMAP-TC7
+  priority level 1 
+  shape average percent 5 
+ ! 
+ class class-default
+  bandwidth remaining ratio 5 
+ ! 
+ end-policy-map
+
+{#Match EXP bits and map to Traffic-Class, QoS Group (ingress from MPLS Core Facing Interfaces)#}
+!
+policy-map PM-CORE-IN
+ !
+ class CMAP-CORE-CRITICAL
+  set traffic-class 7
+  set qos-group 7
+ !
+ class CMAP-CORE-ROUTING-CONTROL
+  set traffic-class 6
+  set qos-group 6
+ ! 
+ class CMAP-CORE-PLATINUM
+  set traffic-class 5
+  set qos-group 5
+ ! 
+ class CMAP-CORE-GOLD
+  set traffic-class 4
+  set qos-group 4
+ !        
+ class CMAP-CORE-SILVER
+  set traffic-class 3
+  set qos-group 3
+ ! 
+ class CMAP-CORE-BRONZE
+  set traffic-class 2
+  set qos-group 2
+ ! 
+ class CMAP-CORE-SCAVENGER
+  set traffic-class 1
+  set qos-group 1
+ ! 
+ class class-default
+  set traffic-class 0
+  set qos-group 0
+ ! 
+ end-policy-map
+
+{#Match DSCP and map to EXP (ingress from CE facing interfaces)#}
+{% if host.data.role == 'ProviderEdge' %}
+!
+policy-map PM-CE-IN
+ class CMAP-CE-SCAVENGER
+  set qos-group 1
+  set traffic-class 1
+ ! 
+ class CMAP-CE-BRONZE
+  set qos-group 2
+  set traffic-class 2
+ ! 
+ class CMAP-CE-SILVER
+  set qos-group 3
+  set traffic-class 3
+ ! 
+ class CMAP-CE-GOLD
+  set qos-group 4
+  set traffic-class 4
+ ! 
+ class CMAP-CE-PLATINUM
+  set qos-group 5
+  set traffic-class 5
+ !        
+ class CMAP-CE-ROUTING-CONTROL
+  set qos-group 6
+  set traffic-class 6
+ ! 
+ class CMAP-CE-CRITICAL
+  set qos-group 7
+  set traffic-class 7
+ ! 
+ class class-default
+  set qos-group 0
+ ! 
+ end-policy-map
+!
+{% endif %}
+{# ----- Core and ProviderEdge ----- #}
+{% if host.data.role in ['Core', 'ProviderEdge'] %}
+{% for interface in host.data.network_interfaces if interface.vlan == 0 %}
+interface {{ interface.name }}
+    service-policy input PM-CORE-IN
+    service-policy output PM-CORE-QUEUE-OUT
+    service-policy output PM-CORE-MARK-OUT
+{% endfor %}
+{% endif %}
+!
+{# ----- ProviderEdge only ----- #}
+{% if host.data.role == 'ProviderEdge' %}
+{% for interface in host.data.services.l3_interfaces
+     if interface.name.startswith('Bundle-Ether') and interface.vlan == 0 %}
+interface {{ interface.name }}
+    service-policy input PM-CE-IN
+    service-policy output PM-CORE-QUEUE-OUT
+    service-policy output PM-CORE-MARK-OUT
+{% endfor %}
+{% endif %}
+!
+!

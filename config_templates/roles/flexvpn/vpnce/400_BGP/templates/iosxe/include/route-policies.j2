@@ -1,0 +1,44 @@
+{% set pop_code = host.get("pop_code", "") %}
+{% set role_data = device.role.role_data if device.role else {} %}
+{% set transit_neighbors = device.ebgp_sessions | selectattr("session_type", "equalto", "ip_transit") | list %}
+{% set lp_primary = role_data.get("lp_primary", 121) %}
+{% set lp_secondary = role_data.get("lp_secondary", 111) %}
+{% set device_num = device.name | regex_search('(\d+)') | first | default("01") %}
+{% set ha_community = "65105:9" ~ device_num %}
+ip bgp-community new-format
+!
+ip community-list standard GSHUT permit gshut
+ip community-list standard CM_NAIL_UP_V4 permit 40805:5{{ pop_code }}
+ip community-list standard CM_NAIL_UP_V4 permit 65105:9
+!
+{% if transit_neighbors %}
+ip community-list standard CM_PUBLIC_NAIL_UP_V4 permit 65104:5{{ pop_code }}
+!
+route-map RM_ISP_V4_OUT permit 10
+    match community CM_PUBLIC_NAIL_UP_V4
+!
+route-map RM_ISP_V4_IN permit 10
+    match ip address prefix-list PL_DEFAULT_V4
+!
+route-map RM_PUBLIC_NAIL_UP_V4 permit 10
+    set community 65104:5{{ pop_code }}
+{% endif %}
+!
+route-map RM_INTERNAL_V4_OUT permit 10
+!
+route-map RM_INTERNAL_V4_IN permit 10
+    match community CM_NAIL_UP_V4
+    set community {{ ha_community }} additive
+!
+route-map RM_DROP_ALL deny 10
+!
+route-map RM_NAIL_UP_V4 permit 10
+    set community 40805:5{{ pop_code }} 65105:9 additive
+!
+ip prefix-list PL_DEFAULT_V4 seq 5 permit 0.0.0.0/0
+!
+route-map RM_VPN_SEC_V4_IN permit 10
+    set local-preference {{ lp_secondary }}
+!
+route-map RM_VPN_PRI_V4_IN permit 10
+    set local-preference {{ lp_primary }}

@@ -1,0 +1,47 @@
+segment-routing
+ global-block {{host.get("xr_srgb_start", "")}} {{host.get("xr_srgb_end", "")}}
+!
+router isis BACKBONE
+ distribute link-state
+ address-family ipv4 unicast
+ microloop avoidance segment-routing
+ segment-routing mpls {% if host.get("sr_prefer", "")%}sr-prefer{% endif +%}
+ address-family ipv6 unicast
+ microloop avoidance segment-routing
+ segment-routing mpls
+ interface Loopback0
+  address-family ipv4 unicast
+  {% set ip = host.underlay_loopback.loopback0 | ip | string %}
+  {% set o = ip.split('.') %}
+    prefix-sid absolute {{ "%d%d%03d"|format(o[0]|int, o[2]|int, o[3]|int) }}
+!
+{% for Aff in host.get("Flex_Affinities", "") %}
+ affinity-map {{ Aff.name }} bit-position {{ Aff.bitpos }}
+{% endfor %}
+{% for algo in host.get("Flex_Algos", "") %}
+{% if algo.name in host.data.Flex_Algo_Membership %}
+ flex-algo {{ algo.name }}
+  advertise-definition
+{% if algo.metric is defined %}
+  metric-type {{ algo.metric }}
+{% endif %}
+{% if algo.affinity is defined %}
+  affinity {{ algo.affinity }} {{ algo.affinity_color }}
+{% endif %}
+!
+{% endif %}
+{% endfor %}
+{% for interface in host.data.network_interfaces %}
+{% if interface.color != 0 -%}
+interface {{ interface.name}}
+ affinity flex-algo {{ interface.color }}
+{% endif %}
+{% endfor %}
+!
+!
+mpls oam 
+  dpm
+   pps 10 
+   interval 60
+!
+!

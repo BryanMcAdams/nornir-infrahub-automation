@@ -1,0 +1,7 @@
+!
+bfd
+{% for multipath in host.data.bfd_multipath if multipath.enable %}
+ multipath include location {{ multipath.location }}
+{% endfor %}
+!
+!

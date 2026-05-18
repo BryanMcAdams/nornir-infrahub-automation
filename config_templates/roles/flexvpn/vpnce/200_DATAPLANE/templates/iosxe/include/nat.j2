@@ -1,0 +1,7 @@
+{% set role_data = device.role.role_data if device.role else {} %}
+{% set nat_source_range = role_data.get("nat_source_range", "172.16.0.0 0.15.255.255") %}
+{% set nat_outside_interface = role_data.get("tunnel_source", "Loopback0") %}
+ip access-list standard ACL_NAT_SOURCES
+    10 permit {{ nat_source_range }}
+!
+ip nat inside source list ACL_NAT_SOURCES interface {{ nat_outside_interface }} vrf GLOBAL-MGMT overload

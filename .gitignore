@@ -1,0 +1,8 @@
+output/
+*.log
+__pycache__/
+*.pyc
+.coverage
+.env
+*.json
+!tests/fixtures/*.json

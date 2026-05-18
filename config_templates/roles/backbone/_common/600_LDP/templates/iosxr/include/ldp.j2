@@ -1,0 +1,24 @@
+mpls ldp
+{%if not host.get("mpls_ldp", "")%}
+ capabilities sac mldp-only
+{%endif%}
+ mldp
+  logging notifications
+  address-family ipv4
+   make-before-break delay 30
+   forwarding recursive
+   recursive-fec
+{% if host.data.role == 'ProviderEdge' %}
+   mofrr
+{%endif%}
+  !
+ !
+ router-id {{ host.data.underlay_loopback.loopback0 }}
+ session protection
+ address-family ipv4
+  {%for interface in host.data.network_interfaces%}
+  interface {{interface.name}}
+  !
+  {%endfor%}
+!
+!

@@ -1,0 +1,62 @@
+{% set internal_interfaces = device.logical_interfaces | selectattr("role", "equalto", "internal") | list %}
+{% set peering_interfaces = device.logical_interfaces | selectattr("role", "in", ["peering_ipt", "peering_pni"]) | rejectattr("interface_type", "equalto", "vlan") | list %}
+{% set vlan_interfaces = device.logical_interfaces | selectattr("interface_type", "equalto", "vlan") | list %}
+{% for lif in internal_interfaces %}
+{% if lif.ipv4_address %}
+interface {{ lif.name }}
+{% if lif.description %}
+    description {{ lif.description }}
+{% elif lif.remote_device %}
+    description {{ lif.remote_device }}_p2p
+{% endif %}
+    vrf forwarding {{ lif.interface_data.get("vrf", "GLOBAL-MGMT") if lif.interface_data else "GLOBAL-MGMT" }}
+    ip address {{ lif.ipv4_address | ip }} {{ lif.ipv4_address | netmask }}
+    ip nat inside
+    ip tcp adjust-mss 1360
+!
+{% endif %}
+{% endfor %}
+{% for lif in vlan_interfaces %}
+{% if lif.ipv4_address %}
+vlan {{ lif.vlan_id }}
+!
+interface Vlan{{ lif.vlan_id }}
+{% if lif.description %}
+    description {{ lif.description }}
+{% elif lif.remote_device %}
+    description {{ lif.remote_device }}_p2p
+{% endif %}
+    ip address {{ lif.ipv4_address | ip }} {{ lif.ipv4_address | netmask }}
+    ip nat outside
+    no autostate
+!
+{% endif %}
+{% endfor %}
+{% for lif in peering_interfaces %}
+{% if lif.ipv4_address %}
+interface {{ lif.name }}
+{% if lif.description %}
+    description {{ lif.description }}
+{% elif lif.remote_device %}
+    description {{ lif.remote_device }}_p2p
+{% endif %}
+    no switchport
+    ip address {{ lif.ipv4_address | ip }} {{ lif.ipv4_address | netmask }}
+    ip nat outside
+!
+{% endif %}
+{% endfor %}
+{% for pif in device.physical_interfaces %}
+{% if pif.logical_interface and pif.description %}
+interface {{ pif.name }}
+    description {{ pif.description }}
+{% if pif.interface_data and pif.interface_data.get("switchport_mode") %}
+    switchport mode {{ pif.interface_data.switchport_mode }}
+{% endif %}
+{% if pif.interface_data and pif.interface_data.get("mtu") %}
+    mtu {{ pif.interface_data.mtu }}
+{% endif %}
+    load-interval 30
+!
+{% endif %}
+{% endfor %}

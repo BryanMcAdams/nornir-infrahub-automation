@@ -1,0 +1,30 @@
+{# Configure SVI interfaces #}
+{% set hostname = host.name.split('.', 1)[0] | lower %}
+{% if host.data.virtual_interfaces is defined and host.data.virtual_interfaces %}
+{% for interface in host.data.virtual_interfaces %}
+vlan {{ interface.vlan }}
+  name {{ interface.vrf }}
+!
+interface Vlan{{ interface.vlan }}
+  description {{ interface.descr }}
+  no shutdown
+  no ip redirects
+  {% if interface.vrf != 'underlay' -%}
+  vrf member {{ interface.vrf }}
+  {% endif -%}
+  {% if hostname.endswith(('01', 'a')) -%}
+  ip address {{ interface.ipv4 }} {{ '' if interface.vlan == 100 else 'tag 10000' }}
+  ipv6 address {{ interface.ipv6 }} {{ '' if interface.vlan == 100 else 'tag 10000' }}
+  {% elif hostname.endswith(('02', 'b')) -%}
+  ip address {{ interface.ipv4 | peer_ip_with_mask }} {{ '' if interface.vlan == 100 else 'tag 10000' }}
+  ipv6 address {{ interface.ipv6 | peer_ipv6_with_mask }} {{ '' if interface.vlan == 100 else 'tag 10000' }}
+  {% endif -%}
+  no ipv6 redirects
+  {% if interface.vrf == 'underlay' -%}
+  isis network point-to-point
+  ip router isis {{ host.get("site", "") | upper }}
+  ipv6 router isis {{ host.get("site", "") | upper }}
+  ip pim sparse-mode
+  {% endif -%}
+{% endfor %}
+{% endif %}

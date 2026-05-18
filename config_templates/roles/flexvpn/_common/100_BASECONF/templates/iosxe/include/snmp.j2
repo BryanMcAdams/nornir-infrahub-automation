@@ -1,0 +1,3 @@
+{% set snmp_contact = host.get("snmp_contact") %}
+snmp-server group network-operator v3 priv
+snmp-server contact {{ snmp_contact }}

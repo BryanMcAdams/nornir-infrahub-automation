@@ -1,0 +1,36 @@
+
+{# NEEDS EOS REMODEL #}
+{% set base, start = host.get("fabric_asn", "").split('.') %}
+{% for i in range(4) %}
+ip as-path access-list ASP_EVPN_CLIENTS seq {{ (i + 1) * 10 }} permit "{{ base }}.{{ '%05d' | format(start | int + i) }}"
+{% endfor %}
+!
+route-map RM_ADDPATH permit 10
+  set path-selection all advertise
+route-map RM_EVPN_CLIENTS permit 10
+  match as-path ASP_EVPN_CLIENTS 
+route-map RM_NEXT_HOP_UNCHANGED permit 10
+  set ip next-hop unchanged
+!
+router bgp {{ host.get("route_server_asn", "")}}
+{% for interface in host.data.underlay_loopbacks if interface.name | upper == "LOOPBACK1" %}
+  router-id {{ interface.ipv4 | ip }}
+{% endfor %}
+  address-family l2vpn evpn
+    nexthop route-map RM_NEXT_HOP_UNCHANGED
+    retain route-target all
+    additional-paths send
+    additional-paths receive
+    additional-paths selection route-map RM_ADDPATH
+  template peer EVPN-OVERLAY-PEERS
+    update-source loopback1
+    ebgp-multihop 250
+    address-family l2vpn evpn
+      disable-peer-as-check
+      send-community
+      send-community extended
+      route-map RM_NEXT_HOP_UNCHANGED out
+{% for evpn_network in host.get("evpn_peers", "") %}
+  neighbor {{ evpn_network }} remote-as route-map RM_EVPN_CLIENTS
+    inherit peer EVPN-OVERLAY-PEERS
+{% endfor %}

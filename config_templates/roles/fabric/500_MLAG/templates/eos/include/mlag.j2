@@ -1,0 +1,42 @@
+{# Configure MLAG #}
+{% set hostname = host.name.split('.', 1)[0] | lower %}
+ip virtual-router mac-address 0e:00:00:32:00:01
+!
+vlan 4094
+    name MLAG-Peer-Vlan
+    trunk group MLAG_Peer
+!
+interface Vlan4094
+  description MLAG peer link
+  mtu 9214
+  logging event link-status
+  no autostate
+  {% if hostname.endswith(('01', 'a')) -%}
+  ip address 172.21.17.254/31
+  {% elif hostname.endswith(('02', 'b')) -%}
+  ip address 172.21.17.255/31
+  {% endif -%}
+  ipv6 enable
+!
+mlag configuration
+  domain-id 100
+  local-interface Vlan4094
+  {% if hostname.endswith(('01', 'a')) -%}
+  peer-address 172.21.17.255
+  {% elif hostname.endswith(('02', 'b')) -%}
+  peer-address 172.21.17.254
+  {% endif -%}
+  peer-address heartbeat {{ host.data.partner_ka }} vrf management
+  peer-link Port-Channel1
+  dual-primary detection delay 5 action errdisable all-interfaces
+  reload-delay mlag 300
+  reload-delay non-mlag 0
+!
+interface Port-Channel1
+  description MLAG | PEERLINK
+  load-interval 5
+  logging event link-status
+  switchport mode trunk
+  switchport trunk group IBGP_Peer
+  switchport trunk group MLAG_Peer
+!

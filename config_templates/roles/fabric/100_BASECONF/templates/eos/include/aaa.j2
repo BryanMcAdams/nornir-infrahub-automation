@@ -1,0 +1,14 @@
+tacacs-server host 10.166.40.50 vrf management key 7 075B711C195E3A0C041104
+tacacs-server host 10.167.40.50 vrf management key 7 075B711C195E3A0C041104
+!
+aaa group server tacacs+ CLEARPASS
+   server 10.166.40.50 vrf management
+   server 10.167.40.50 vrf management
+!
+aaa authentication login default group CLEARPASS local
+aaa authentication login console group CLEARPASS local
+aaa authentication enable default group CLEARPASS local
+aaa authorization serial-console
+aaa authorization exec default group CLEARPASS local
+aaa authorization commands all default group CLEARPASS local
+aaa accounting commands all default start-stop group CLEARPASS

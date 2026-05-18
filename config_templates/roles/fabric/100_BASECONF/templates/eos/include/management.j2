@@ -1,0 +1,8 @@
+username admin privilege 15 role network-admin secret sha512 $6$PLACEHOLDER_HASH
+username netadmin privilege 15 role network-admin secret sha512 $6$PLACEHOLDER_HASH
+!
+interface Management1
+   vrf management
+   ip address {{ host.data.management_v4 }}
+!
+ip route vrf management 0.0.0.0/0 Management1 {{ host.data.management_gw }}

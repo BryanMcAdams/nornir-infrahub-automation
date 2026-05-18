@@ -1,0 +1,158 @@
+{% set role_data = device.role.role_data if device.role else {} %}
+{% set dns_domain = host.get("dns_domain") %}
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+!
+hostname {{ device.name }}
+!
+{% for vrf in role_data.get("vrfs", [{"name": "GLOBAL-MGMT", "rd": "40805:2", "rt": "40805:102"}, {"name": "Mgmt-intf"}]) %}
+vrf definition {{ vrf.name }}
+{% if vrf.get("rd") %}
+    rd {{ vrf.rd }}
+    !
+    address-family ipv4
+        route-target export {{ vrf.rt }}
+        route-target import {{ vrf.rt }}
+    exit-address-family
+    !
+    address-family ipv6
+    exit-address-family
+{% else %}
+    !
+    address-family ipv4
+    exit-address-family
+    !
+    address-family ipv6
+    exit-address-family
+{% endif %}
+!
+{% endfor %}
+aaa new-model
+!
+!
+aaa authorization network default local
+!
+aaa session-id common
+!
+ip vrf forwarding
+!
+no ip domain lookup
+ip domain name {{ dns_domain }}
+!
+login on-success log
+!
+subscriber templating
+!
+no mpls ip propagate-ttl
+mpls ldp nsr
+mpls ldp graceful-restart
+mpls ldp session protection duration 60
+mpls ldp label
+    allocate global host-routes
+!
+multilink bundle-name authenticated
+!
+password encryption aes
+!
+license boot level network-advantage addon dna-advantage
+!
+redundancy
+    mode none
+!
+vlan internal allocation policy ascending
+!
+lldp run
+!
+no ip http server
+ip http authentication local
+no ip http secure-server
+ip http client source-interface Loopback1
+ip forward-protocol nd
+!
+ip ssh version 2
+ip ssh bulk-mode 131072
+ip scp server enable
+!
+ip access-list extended ACL_MGMT_ACCESS
+    10 remark ** ADM1 Util, DMZ and NMS **
+    10 permit ip 10.1.240.0 0.0.0.255 any
+    20 permit ip 10.1.120.0 0.0.1.255 any
+    30 permit ip 10.1.192.0 0.0.1.255 any
+    40 remark ** ADM2 Util, DMZ and NMS **
+    40 permit ip 10.2.240.0 0.0.0.255 any
+    50 permit ip 10.2.120.0 0.0.1.255 any
+    60 permit ip 10.2.192.0 0.0.1.255 any
+    70 remark ** ADM3 Util, DMZ and NMS **
+    70 permit ip 10.3.240.0 0.0.0.255 any
+    80 permit ip 10.3.120.0 0.0.1.255 any
+    90 permit ip 10.3.192.0 0.0.1.255 any
+    100 remark ** ADM4 Util, DMZ and NMS **
+    100 permit ip 10.4.240.0 0.0.0.255 any
+    110 permit ip 10.4.120.0 0.0.1.255 any
+    120 permit ip 10.4.192.0 0.0.1.255 any
+    130 remark ** ADM5 Util, DMZ and NMS **
+    130 permit ip 10.5.240.0 0.0.0.255 any
+    140 permit ip 10.5.120.0 0.0.1.255 any
+    150 permit ip 10.5.192.0 0.0.1.255 any
+    160 remark ** ADM6 Util, DMZ and NMS **
+    160 permit ip 10.6.240.0 0.0.0.255 any
+    170 permit ip 10.6.120.0 0.0.1.255 any
+    180 permit ip 10.6.192.0 0.0.1.255 any
+    190 remark ** ADM7 Util, DMZ and NMS **
+    190 permit ip 10.7.240.0 0.0.0.255 any
+    200 permit ip 10.7.120.0 0.0.1.255 any
+    210 permit ip 10.7.192.0 0.0.1.255 any
+    220 remark ** EWR Util, DMZ and NMS **
+    220 permit ip 10.28.192.0 0.0.1.255 any
+    230 remark ** Company Public **
+    230 permit ip 198.51.100.0 0.0.0.255 any
+    240 permit ip 157.23.224.0 0.0.15.255 any
+    250 remark ** IAD1 NMS **
+    260 permit ip 10.167.40.0 0.0.0.255 any
+    270 permit ip 10.167.128.0 0.0.1.255 any
+    280 remark ** LAS1 NMS **
+    290 permit ip 10.166.40.0 0.0.0.255 any
+    300 permit ip 10.166.128.0 0.0.1.255 any
+!
+ip tacacs source-interface Loopback1 vrf GLOBAL-MGMT
+!
+logging source-interface Loopback1 vrf GLOBAL-MGMT
+logging host {{ host.get("logging_server") }} vrf GLOBAL-MGMT
+logging buffered 524288
+!
+banner motd ^CCCCC
+==========================================================================
+UNAUTHORIZED ACCESS TO THIS NETWORK DEVICE IS PROHIBITED.
+
+You must have explicit permission to access or configure this device.
+
+Please log in using your account.
+
+All activities performed on this device may be logged, and violations of
+this policy may result in disciplinary action, and may be reported to law
+enforcement. There is no right to privacy on this device.
+==========================================================================
+
+^C
+!
+line con 0
+    privilege level 15
+    logging synchronous
+    transport output ssh
+    stopbits 1
+!
+line vty 0 4
+    access-class ACL_MGMT_ACCESS in vrf-also
+    exec-timeout 15 0
+    privilege level 15
+    logging synchronous
+    transport input ssh
+    transport output ssh
+line vty 5 15
+    access-class ACL_MGMT_ACCESS in vrf-also
+    exec-timeout 15 0
+    privilege level 15
+    logging synchronous
+    transport input ssh
+!

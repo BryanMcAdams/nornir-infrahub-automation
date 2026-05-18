@@ -1,0 +1,7 @@
+{% if host.get("bfd") %}
+{% include "include/bfd.j2" %}
+{% endif %}
+
+{% if host.get("bob") %}
+{% include "include/bob.j2" %}
+{% endif %}

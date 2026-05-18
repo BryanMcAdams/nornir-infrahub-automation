@@ -1,0 +1,17 @@
+{# Management Interface and Static Route #}
+username netadmin
+ group root-lr
+ group cisco-support
+ secret 10 $6$PLACEHOLDER_HASH
+!
+interface MgmtEth{{ mgmt_int }}
+ vrf MGMT
+ description MGMT_DO_NOT_SHUTDOWN
+ ipv4 address {{ mgmt_ip | ip }} {{ mgmt_ip | netmask }}
+!
+router static
+ vrf MGMT
+  address-family ipv4 unicast
+   0.0.0.0/0 {{ mgmt_gw }}
+!
+!

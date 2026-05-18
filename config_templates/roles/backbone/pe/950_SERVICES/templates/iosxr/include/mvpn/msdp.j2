@@ -1,0 +1,18 @@
+router msdp
+{%for vrf in host.data.services.mvpn%}
+ vrf {{ vrf.name }}
+  originator-id Loopback10
+{%for peer in host.get("msdp_peers", "")%}
+  peer {{ peer.ip }}
+   connect-source Loopback10
+   description {{ peer.descr }}
+   mesh-group {{ vrf.name }}
+{%endfor%}
+{%endfor%}
+!
+interface Loopback15
+  description [MSDP RP] [vrf:GRT-U]
+  vrf GRT-U
+  ipv4 address {{ host.get("rp_address", "") }}/32
+  no shutdown
+!

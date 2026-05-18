@@ -1,0 +1,151 @@
+route-policy RPL_PASS_ALL
+  pass
+end-policy
+!
+{# Needs to be updated to TRANSIT VRF NAMING #}
+route-policy RPL_BORDER_LEAF_TRANSIT_IPV4_OUT
+  if destination in PL_DEFAULT_IPV4 then 
+    pass
+  endif
+end-policy 
+!
+route-policy RPL_BORDER_LEAF_TRANSIT_IPV6_OUT
+  if destination in PL_DEFAULT_IPV6 then 
+    pass
+  endif
+end-policy 
+!
+route-policy RPL_CNC_RR_PARENT_POLICY
+  pass
+end-policy
+!
+route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+  set path-selection backup 1 install
+end-policy
+!
+{# Local routes advertied by the site directly connecting to the PE #}
+community-set CM_{{host.get("site", "") | upper}}_ROUTES
+  40805:5{{host.get("pop_code", "")}}
+end-set
+!
+{% if host.get("aws_cwan_cm", "") is defined and host.get("aws_cwan_cm", "") %}
+community-set CM_{{host.get("site", "") | upper}}_CWAN_ROUTES
+  {{host.get("aws_cwan_cm", "")}}
+end-set
+{% endif %}
+!
+{# PRISMA CM #}
+{% if host.get("prisma_cm", "") is defined and host.get("prisma_cm", "") %}
+community-set CM_{{host.get("site", "") | upper}}_PRISMA_ROUTES 
+  {{host.get("prisma_cm", "")}}
+end-set
+{% endif %}
+!
+{# PE <-> WAN_CORE INBOUND/OUTBOUND #}
+route-policy RPL_WAN_CORE_GRT-U_IPV4_IN
+    set local-preference 90
+end-policy
+!
+route-policy RPL_WAN_CORE_GRT-U_IPV6_IN
+    set local-preference 90
+end-policy
+!
+route-policy RPL_WAN_CORE_GRT-U_IPV4_OUT
+ if community matches-any CM_{{host.get("site", "") | upper}}_ROUTES then
+    pass
+ endif
+end-policy
+!
+route-policy RPL_WAN_CORE_GRT-U_IPV6_OUT
+ if community matches-any CM_{{host.get("site", "") | upper}}_ROUTES then
+    pass
+ endif
+end-policy
+!
+{# PE <-> BORDER_LEAF INBOUND #}
+route-policy RPL_BORDER_LEAF_GRT-U_IPV4_IN
+{% if host.get("prefer_local_aws", "") == true %}
+  if community matches-any CM_{{host.get("site", "") | upper}}_CWAN_ROUTES then
+    set weight 100
+  endif
+{% endif %}
+  set community (40805:5{{host.get("pop_code", "")}}, 65110:1) additive 
+{% if host.get("site", "") | upper in ["LAS1", "IAD1", "CLT" ] %}
+  set local-preference 50
+{% endif %}
+end-policy
+!
+route-policy RPL_BORDER_LEAF_GRT-U_IPV6_IN
+{% if host.get("prefer_local_aws", "") == true %}
+  if community matches-any CM_{{host.get("site", "") | upper}}_CWAN_ROUTES then
+    set weight 100
+  endif
+{% endif %}
+  set community (40805:5{{host.get("pop_code", "")}}, 65110:1) additive 
+{% if host.get("site", "") | upper in ["LAS1", "IAD1", "CLT" ] %}
+  set local-preference 50
+{% endif %}
+end-policy
+!
+route-policy RPL_REDIST_CONNECTED
+    set community (40805:5{{host.get("pop_code", "")}}, 65110:1) 
+end-policy
+!
+{# PE <-> SRT INBOUND #}
+{% if host.get("srt_asn") %}
+route-policy RPL_SRT_GRT-U_IPV4_IN
+{% if host.get("prisma_cm", "") is defined and host.get("prisma_cm", "") %}
+  if community matches-any CM_{{host.get("site", "") | upper}}_PRISMA_ROUTES then
+    set weight 100
+  endif
+{% endif %}
+  set community (40805:5{{host.get("pop_code", "")}}, 65110:1) additive 
+{% if host.get("site", "") | upper in ["LAS1", "IAD1", "CLT" ] %}
+  set local-preference 50
+{% endif %}
+end-policy
+!
+route-policy RPL_SRT_GRT-U_IPV6_IN
+{% if host.get("prisma_cm", "") is defined and host.get("prisma_cm", "") %}
+  if community matches-any CM_{{host.get("site", "") | upper}}_PRISMA_ROUTES then
+    set weight 100
+  endif
+{% endif %}
+  set community (40805:5{{host.get("pop_code", "")}}, 65110:1) additive 
+{% if host.get("site", "") | upper in ["LAS1", "IAD1", "CLT" ] %}
+  set local-preference 50
+{% endif %}
+end-policy
+{% endif %}
+!
+{# PE <-> WRT INBOUND#}
+{% if host.get("wrt_asn") %}
+route-policy RPL_WRT_GRT-U_IPV4_IN
+  set community (40805:5{{host.get("pop_code", "")}}, 65110:1) additive 
+{% if host.get("site", "") | upper in ["LAS1", "IAD1", "CLT" ] %}
+  set local-preference 50
+{% endif %}
+end-policy
+{% endif %}
+
+{# Per L3VPN community-set and Route Policies #}
+{% for vrf in host.data.services.l3vpn  %}
+{% set vrf_info = host.get("all_l3vpn", []) | selectattr("name", "equalto", vrf.name) | first %}
+{% if vrf_info.get("community") %}
+community-set CM_{{vrf.name | upper}}_ROUTES
+  {{vrf_info.community}}
+end-set
+!
+route-policy RPL_CE_{{vrf.name | upper}}_OUT
+  if community matches-any CM_{{vrf.name | upper}}_ROUTES then
+    pass
+  endif
+end-policy
+!
+route-policy RPL_CE_{{vrf.name | upper}}_IN
+  set community (40805:5{{host.get("pop_code", "")}}, {{vrf_info.community}}) additive 
+end-policy
+{% endif %}
+{% endfor %}
+!
+!

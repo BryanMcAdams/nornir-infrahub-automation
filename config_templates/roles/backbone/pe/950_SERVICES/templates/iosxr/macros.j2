@@ -1,0 +1,88 @@
+{# ##############################################
+Builds import/export RTs for VRFs
+###############################################}
+{% macro build_rts(vrf, host, protocol) -%}
+{% set local_site = host.get("site", "") | upper %}
+{% set pe_group = host.groups | selectattr("name", "equalto", "ProviderEdge") | first %}
+{% set pop_codes = pe_group.data.pop_codes %}
+{% set vrf_data = host.data.services.l3vpn | selectattr("name", "equalto", vrf) | first %}
+{% set vrf_info = host.get("all_l3vpn", []) | selectattr("name", "equalto", vrf) | first %}
+{# ---- VRF Imports ---- #}
+    import route-target
+{% for site in vrf_data.imported_sites -%}
+{% if vrf_info.standard_isolation == True %}
+      !{{ vrf }} - {{ site }}
+      40805:{{ vrf_info.service_id }}
+{% elif vrf != "TRANSIT01" %}
+      !{{ vrf }} - {{ site }}
+      40805:1{{ pop_codes[site] }}{{ vrf_info.service_id }}
+{% elif vrf == "TRANSIT01" %}
+      !TRANSIT_DEFAULT_FREE,{{ local_site }}
+  {% if "01" in host.name %}
+      40805:1{{ pop_codes[local_site] }}102
+  {% elif "02" in host.name %}
+      40805:1{{ pop_codes[local_site] }}101
+  {% endif %}
+{% endif %}
+{% endfor -%}
+
+{# ---- VRF Exports ---- #}
+{% if vrf == "TRANSIT01" %}
+  !
+  export route-policy RPL_VRF_TRANSIT_IPV{{ protocol }}_EXPORT
+{% elif vrf == "GRT-U" %}
+  !
+  export route-target
+      40805:1{{ pop_codes[local_site] }}{{ vrf_info.service_id }}
+{% elif vrf_info.standard_isolation == True %}
+  !
+  export route-target
+      40805:{{ vrf_info.service_id }}
+{% else %}
+  !
+  export route-target
+      40805:1{{ pop_codes[local_site] }}{{ vrf_info.service_id }}
+{% endif %}
+{% endmacro %}
+
+{##############################################
+Builds Route-Distinquisers for HOSTS
+###############################################}
+{% macro build_rds(vrf, host) %}
+{% set pe_group = host.groups | selectattr("name", "equalto", "ProviderEdge") | first %}
+  {%- for l3vpn in host.get("all_l3vpn", "")  -%}
+  {%- if vrf == l3vpn.name -%}
+{{ host.get("asn", "") }}:{{ l3vpn.vpn_id }}
+  {%- endif -%}
+  {%- endfor -%}
+{% endmacro %}
+
+{##############################################
+Builds EXTENDED-CM Export Policies For TRANSIT
+###############################################}
+{% macro build_ecm(host) -%}
+{% set local_site = host.get("site", "") | upper %}
+{% set pe_group = host.groups | selectattr("name", "equalto", "ProviderEdge") | first %}
+{% set asn = host.get("asn", "") %}
+{% set pop_codes = pe_group.data.pop_codes %}
+
+extcommunity-set rt ECM_VRF_TRANSIT_DEFAULT_ONLY
+{% if "01" in host.name %}
+  40805:1{{ pop_codes[local_site] }}111
+{% elif "02" in host.name %}
+  40805:1{{ pop_codes[local_site] }}112
+{% endif %}
+end-set
+!
+extcommunity-set rt ECM_VRF_TRANSIT_DEFAULT_FREE
+{% if "01" in host.name %}
+  40805:1{{ pop_codes[local_site] }}101
+{% elif "02" in host.name %}
+  40805:1{{ pop_codes[local_site] }}102
+{% endif %}
+end-set
+!
+extcommunity-set rt ECM_VRF_GRT-U
+  40805:1{{ pop_codes[local_site] }}100
+end-set
+{% endmacro %}

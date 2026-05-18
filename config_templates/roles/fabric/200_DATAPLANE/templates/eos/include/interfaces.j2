@@ -1,0 +1,78 @@
+{# Configure UNUSED interfaces #}
+{% set ns = namespace(hw_group=None) %}
+{% for group in host.groups %}
+{% if "platform" in group.name %}
+{% set ns.hw_group = group %}
+{% endif %}
+{% endfor %}
+!
+{% if ns.hw_group %}
+{% for interface in ns.hw_group.data.interfaces %}
+interface {{ interface.name }}
+  description UNUSED
+  shutdown
+{% endfor %}
+{% endif %}
+!
+{# NEEDS REFACTOR FOR EOS
+{% if host.data.breakouts is defined and host.data.breakouts %}
+{% for breakout in host.data.breakouts %}
+interface breakout module 1 port {{ breakout.port | replace('Eth','') | replace('1/','') }} map {{ breakout.mode }}
+{% endfor %}
+{% endif %}
+#}
+!
+{% for interface in host.data.network_interfaces %}
+{% set inter_data = {
+  'remote': interface.remote,
+  'remote_int': interface.remote_int
+} %}
+!
+{# Configure port-channel or l3 physical interfaces #}
+interface {{ interface.name }}
+  description{% for k, v in inter_data.items() if v is defined %} [{{ k }}:{{ v }}]{% endfor +%}
+  mtu {{interface.mtu}}
+  logging event link-status
+  no switchport
+  ipv6 enable
+  {% if host.data.role in ['leaf', 'routeserver'] or 'fabric' in (interface.remote | default('') | lower) -%}
+  ip address {{ interface.ipv4 | peer_ip_with_mask }}
+  ipv6 address {{ interface.ipv6 | peer_ipv6_with_mask }}
+  {% else -%}
+  ip address {{ interface.ipv4 }}
+  ipv6 address {{ interface.ipv6 }}
+  {% endif -%}
+  ptp enable
+  ptp announce interval 0
+  ptp delay-req interval -3
+  ptp sync-message interval -3
+  isis network point-to-point
+  isis enable {{ host.get("site", "") | upper }}
+  pim ipv4 sparse-mode
+  no shutdown
+!
+{% endfor %}
+!
+{# Configure LAG members interfaces #}
+{% for interface in host.data.lag_members if interface.enable %}
+{% set inter_data = {
+  'remote': interface.remote,
+  'remote_int': interface.remote_int
+} %}
+interface {{ interface.member }}
+  {% if interface.get("mlag") -%}
+  description MLAG | {{ interface.remote }}
+  mtu {{interface.mtu}}
+  logging event link-status
+  switchport mode trunk
+  channel-group {{ interface.id }} mode active
+  no shutdown
+  {% else -%}
+  description{% for k, v in inter_data.items() if v is defined %} [{{ k }}:{{ v }}]{% endfor +%}
+  mtu {{interface.mtu}}
+  no switchport
+  channel-group {{ interface.id }} mode active
+  no shutdown
+  {% endif %}
+!
+{% endfor %}

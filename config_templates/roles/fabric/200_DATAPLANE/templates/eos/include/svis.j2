@@ -1,0 +1,37 @@
+{# Configure SVI interfaces #}
+{% set hostname = host.name.split('.', 1)[0] | lower %}
+{% if host.data.virtual_interfaces is defined and host.data.virtual_interfaces %}
+{% for interface in host.data.virtual_interfaces %}
+!
+!
+vlan {{ interface.vlan }}
+{% if interface.vrf == 'underlay' %}
+  name UNDERLAY_IBGP_PEERING
+  trunk group IBGP_Peer
+{% else %}
+  name {{ interface.vrf }}
+{% endif -%}
+!
+interface Vlan{{ interface.vlan }}
+  description {{ interface.descr }}
+  {% if interface.vrf != 'underlay' -%}
+  vrf {{ interface.vrf }}
+  {% endif -%}
+  logging event link-status
+  mtu 9214
+  {% if hostname.endswith(('01', 'a')) -%}
+  ip address {{ interface.ipv4 }} 
+  ipv6 address {{ interface.ipv6 }}
+  {% elif hostname.endswith(('02', 'b')) -%}
+  ip address {{ interface.ipv4 | peer_ip_with_mask }}
+  ipv6 address {{ interface.ipv6 | peer_ipv6_with_mask }}
+  {% endif -%}
+  ipv6 enable
+  {% if interface.vrf == 'underlay' -%}
+  pim ipv4 sparse-mode
+  isis enable {{ host.get("site", "") | upper }}
+  isis network point-to-point
+  {% endif -%}
+{% endfor %}
+{% endif -%}
+

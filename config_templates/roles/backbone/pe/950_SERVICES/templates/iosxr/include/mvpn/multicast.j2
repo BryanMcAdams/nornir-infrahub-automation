@@ -1,0 +1,23 @@
+multicast-routing
+ address-family ipv4
+{% for interface in host.data.multicast.interfaces %}
+  interface {{ interface.name }}
+   enable
+{% endfor %}
+ !
+{% for vrf in host.data.services.mvpn %}
+ vrf {{ vrf.name }}
+  address-family ipv4
+   mdt source Loopback0
+   rate-per-route
+   interface all enable
+   accounting per-prefix
+   bgp auto-discovery mldp
+   !
+   mdt partitioned mldp ipv4 p2mp
+   {# mdt data 100 immediate-switch #}
+   mdt data 100000 threshold 0
+  !
+ !
+{% endfor %}
+!

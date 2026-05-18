@@ -1,0 +1,22 @@
+{% for lif in device.logical_interfaces if lif.interface_type == "loopback" and lif.ipv4_address %}
+interface {{ lif.name }}
+{% if lif.description %}
+    description {{ lif.description }}
+{% endif %}
+{% if lif.role == "vpn_overlay" %}
+    ip address {{ lif.ipv4_address | ip }} 255.255.255.255
+    no ip redirects
+    no ip unreachables
+    no ip proxy-arp
+    ip nat outside
+{% elif lif.role == "management" %}
+    vrf forwarding GLOBAL-MGMT
+    ip address {{ lif.ipv4_address | ip }} 255.255.255.255
+    no ip redirects
+    no ip unreachables
+    no ip proxy-arp
+{% else %}
+    ip address {{ lif.ipv4_address | ip }} 255.255.255.255
+{% endif %}
+!
+{% endfor %}

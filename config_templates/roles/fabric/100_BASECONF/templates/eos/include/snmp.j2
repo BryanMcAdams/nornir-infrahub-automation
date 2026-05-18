@@ -1,0 +1,12 @@
+snmp-server contact netadmin@meridian-networks.com
+snmp-server vrf management local-interface Management1
+snmp-server group network-operator v3 priv
+snmp-server user PRTG network-operator v3 auth sha 82403bf327c11920331676e0002fc4740f6b60cf priv aes 25d7c1c43b563ecef6238b468a73fa75
+snmp-server host {{ host.get("snmp_server", []) }} version 3 auth PRTG
+snmp-server enable traps
+snmp-server enable traps bgp
+snmp-server enable traps capacity
+snmp-server enable traps entity
+snmp-server enable traps pim
+snmp-server enable traps switchover
+snmp-server vrf management

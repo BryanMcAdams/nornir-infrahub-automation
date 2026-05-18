@@ -1,0 +1,5 @@
+{% set ntp_primary = host.get("ntp_server_primary") %}
+{% set ntp_secondary = host.get("ntp_server_secondary") %}
+ntp source Loopback1
+ntp server vrf GLOBAL-MGMT {{ ntp_primary }} prefer
+ntp server vrf GLOBAL-MGMT {{ ntp_secondary }}

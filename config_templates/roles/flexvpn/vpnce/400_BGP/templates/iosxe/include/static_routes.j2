@@ -1,0 +1,4 @@
+{% set vlan_transits = device.logical_interfaces | selectattr("interface_type", "equalto", "vlan") | selectattr("role", "in", ["peering_ipt", "peering_pni"]) | list %}
+{% for lif in vlan_transits if lif.ipv4_address %}
+ip route vrf GLOBAL-MGMT 0.0.0.0 0.0.0.0 {{ lif.ipv4_address | peer_ip }} global
+{% endfor %}

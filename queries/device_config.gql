@@ -1,0 +1,270 @@
+query DeviceConfig($device_id: ID!) {
+  NetworkDevice(ids: [$device_id]) {
+    edges {
+      node {
+        id
+        name { value }
+        hostname { value }
+        status { value }
+        management_gateway { value }
+        management_address {
+          node {
+            address { value }
+          }
+        }
+        site {
+          node {
+            id
+            name { value }
+            pop_code { value }
+            flexvpn_asn { value }
+            anycast_v4 { value }
+            anycast_v6 { value }
+            dns_server_primary { value }
+            dns_server_secondary { value }
+            sflow_sample_rate { value }
+            sflow_polling_interval { value }
+            sflow_collector_ip { value }
+            sflow_collector_port { value }
+            prefixes {
+              edges {
+                node {
+                  prefix { value }
+                  role { value }
+                  name { value }
+                }
+              }
+            }
+          }
+        }
+        platform {
+          node {
+            name { value }
+          }
+        }
+        model {
+          node {
+            model_number { value }
+          }
+        }
+        network_type {
+          node {
+            name { value }
+            asn { value }
+            midtier_asn { value }
+            dns_domain { value }
+            ntp_server_primary { value }
+            ntp_server_secondary { value }
+            tacacs_key { value }
+            tacacs_server_primary { value }
+            tacacs_server_secondary { value }
+            snmp_server { value }
+            snmp_contact { value }
+            snmp_kentik_auth { value }
+            snmp_kentik_priv { value }
+            snmp_prtg_auth { value }
+            snmp_prtg_priv { value }
+            logging_server { value }
+            logging_port { value }
+            grpc_port { value }
+            server_peer_asns { value }
+            public_v4 { value }
+            public_v6 { value }
+            monitoring_snmp_range { value }
+            kentik_peer_v4 { value }
+            kentik_peer_v6 { value }
+            kentik_bgp_password { value }
+          }
+        }
+        role {
+          node {
+            name { value }
+            sflow { value }
+            role_data { value }
+          }
+        }
+        physical_interfaces {
+          edges {
+            node {
+              name { value }
+              description { value }
+              enabled { value }
+              optic_type { value }
+              breakout_mode { value }
+              bandwidth { value }
+              lldp_disable { value }
+              ipv4_address { value }
+              ipv6_address { value }
+              peer_name { value }
+              remote_interface { value }
+              interface_data { value }
+              logical_interface {
+                node {
+                  name { value }
+                }
+              }
+            }
+          }
+        }
+        logical_interfaces {
+          edges {
+            node {
+              name { value }
+              description { value }
+              enabled { value }
+              interface_type { value }
+              role { value }
+              ipv4_address { value }
+              ipv6_address { value }
+              igp_metric { value }
+              circuit_id { value }
+              vlan_id { value }
+              bfd { value }
+              interface_data { value }
+              provider {
+                node {
+                  name { value }
+                  asn { value }
+                }
+              }
+              remote_device {
+                node {
+                  name { value }
+                }
+              }
+              physical_interfaces {
+                edges {
+                  node {
+                    name { value }
+                    enabled { value }
+                    bandwidth { value }
+                    lldp_disable { value }
+                    peer_name { value }
+                    remote_interface { value }
+                  }
+                }
+              }
+            }
+          }
+        }
+        ibgp_sessions {
+          edges {
+            node {
+              name { value }
+              description { value }
+              enabled { value }
+              session_type { value }
+              neighbor_address_v4 { value }
+              neighbor_address_v6 { value }
+              bgp_password { value }
+              bgp_data { value }
+            }
+          }
+        }
+        ebgp_sessions {
+          edges {
+            node {
+              name { value }
+              description { value }
+              enabled { value }
+              session_type { value }
+              neighbor_address_v4 { value }
+              neighbor_address_v6 { value }
+              remote_asn { value }
+              filter_routes { value }
+              maintenance { value }
+              max_prefix_v4 { value }
+              max_prefix_v6 { value }
+              orphan_peering { value }
+              bgp_password { value }
+              bgp_data { value }
+              provider {
+                node {
+                  name { value }
+                  asn { value }
+                }
+              }
+              logical_interface {
+                node {
+                  name { value }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  NetworkASNPreference(device__ids: [$device_id]) {
+    edges {
+      node {
+        name { value }
+        enabled { value }
+        asn_regex { value }
+        peer_type { value }
+        preference { value }
+        notes { value }
+        provider {
+          node {
+            name { value }
+          }
+        }
+      }
+    }
+  }
+  NetworkPrefixPreference(device__ids: [$device_id]) {
+    edges {
+      node {
+        name { value }
+        enabled { value }
+        policy_action { value }
+        ipv4_cidr { value }
+        ipv6_cidr { value }
+        notes { value }
+        provider {
+          node {
+            name { value }
+          }
+        }
+      }
+    }
+  }
+  NetworkIXP(devices__ids: [$device_id]) {
+    edges {
+      node {
+        name { value }
+        filter_devices {
+          edges {
+            node {
+              id
+            }
+          }
+        }
+        peering_subnet_v4 { value }
+        peering_subnet_v6 { value }
+        peers {
+          edges {
+            node {
+              name { value }
+              enabled { value }
+              route_server { value }
+              filter_routes { value }
+              remote_asn { value }
+              address_v4 { value }
+              address_v6 { value }
+              password { value }
+              max_routes_v4 { value }
+              max_routes_v6 { value }
+              provider {
+                node {
+                  name { value }
+                  asn { value }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

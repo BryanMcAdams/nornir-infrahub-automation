@@ -1,0 +1,3 @@
+{% if host.data.pce | default(false) %}
+{% include "include/pce.j2" %}
+{% endif %}

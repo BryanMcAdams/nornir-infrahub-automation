@@ -1,0 +1,35 @@
+router isis BACKBONE
+ distribute link-state
+!
+pce
+ address ipv4 {{ host.underlay_loopback.loopback0 }}
+ timers  
+  reoptimization 600 
+{#
+{% if ipv6 and not ipv4 %}
+ address ipv6 100:100:100::{{ id }}
+{% endif %}#}
+ api
+  user netadmin
+   password encrypted 120C3F442501241506296E3D24
+  !
+  vrf MGMT
+  sibling ipv4 {{ host.data.pce_sibling }}
+  ipv4
+   address {{ host.data.management_0 | ip }}
+ !
+{% for host in host.data.pce_peers %}
+ state-sync ipv4 {{ host.ip }}
+{#
+{% if ipv6 and not ipv4 %}
+ state-sync ipv6 {{ host.v6 }}
+{% endif %}#}
+{% endfor %}
+ segment-routing
+  traffic-eng
+   p2mp 
+    label-range min 30000 max 60000
+    fast-reroute lfa
+   cspf
+    sr-native
+     force

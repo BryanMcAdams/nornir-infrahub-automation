@@ -1,0 +1,36 @@
+sampler-map SM_EDGE
+ random 1 out-of {{ host.get("sflow_sample_rate", "10000") }}
+!
+flow exporter-map FEM_KENTIK
+ version ipfix
+  options sampler-table timeout 10
+  template data timeout 10
+ !
+ transport udp 20013
+ source Loopback0
+{% if host.get("sflow_collector_ip") %}
+ destination {{ host.get("sflow_collector_ip") }} port {{ host.get("sflow_collector_port", 20013) }}
+{% endif %}
+!
+flow exporter-map FEM_MGMT
+ version ipfix
+  options sampler-table timeout 10
+  template data timeout 10
+ !
+ transport udp 2055
+ source MgmtEth{{ mgmt_int }}
+ dscp cs6
+!
+flow monitor-map FMM_EDGE_V4
+ record ipv4
+ exporter FEM_KENTIK
+ cache entries 500000
+ cache timeout active 10
+!
+flow monitor-map FMM_EDGE_V6
+ record ipv6
+ exporter FEM_KENTIK
+ cache entries 500000
+ cache timeout active 10
+!
+!

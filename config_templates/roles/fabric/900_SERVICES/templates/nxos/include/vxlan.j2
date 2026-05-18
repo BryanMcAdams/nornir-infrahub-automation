@@ -1,0 +1,15 @@
+evpn
+!
+system nve infra-vlans 100
+!
+fabric forwarding anycast-gateway-mac {{ host.get("fabric_anycast_gw", "")}}
+!
+route-map VXL_CONNECTED_TO_BGP_RM permit 10
+  match tag 10000
+  set community 65102:5{{ host.get("pop_code", "")}}
+!
+interface nve1
+  no shutdown
+  host-reachability protocol bgp
+  source-interface loopback1
+  advertise virtual-rmac

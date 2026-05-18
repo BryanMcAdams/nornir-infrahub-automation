@@ -1,0 +1,49 @@
+{# SNMPv3 Configuration #}
+snmp-server contact {{ host.get("snmp_contact", "") }}
+snmp-server ifindex persist
+snmp-server trap link ietf
+!
+snmp-server vrf MGMT host {{ host.get("snmp_server", "") }} traps version 3 priv PRTG
+!
+{# --- SNMPv3 Views --- #}
+snmp-server view KENTIK_VIEW 1.3.6.1.2.1 included
+snmp-server view KENTIK_VIEW 1.3.6.1.4.1 included
+snmp-server view EVERYTHING iso included
+!
+{# --- SNMPv3 Groups --- #}
+snmp-server group KENTIK_GR v3 priv read KENTIK_VIEW
+snmp-server group PRTG v3 priv read EVERYTHING ipv4 ACL_MGMT_ACCESS
+!
+{# --- SNMPv3 Users --- #}
+snmp-server user KENTIK KENTIK_GR v3 auth sha encrypted {{ host.get("snmp_kentik_auth", "") }} priv aes 128 encrypted {{ host.get("snmp_kentik_priv", "") }}
+snmp-server user PRTG PRTG v3 auth sha encrypted {{ host.get("snmp_prtg_auth", "") }} priv aes 128 encrypted {{ host.get("snmp_prtg_priv", "") }} ipv4 ACL_MGMT_ACCESS
+!
+{# --- Traps --- #}
+snmp-server traps snmp linkup
+snmp-server traps snmp linkdown
+snmp-server traps snmp coldstart
+snmp-server traps snmp warmstart
+snmp-server traps snmp authentication
+snmp-server traps config
+snmp-server traps entity
+snmp-server traps syslog
+snmp-server traps system
+snmp-server traps bgp cbgp2
+snmp-server traps bgp
+snmp-server traps ntp
+snmp-server traps pim neighbor-change
+snmp-server traps pim invalid-message-received
+snmp-server traps pim rp-mapping-change
+snmp-server traps pim interface-state-change
+snmp-server traps isis all
+snmp-server traps power
+snmp-server traps fru-ctrl
+snmp-server traps entity-state operstatus
+snmp-server traps entity-state switchover
+snmp-server traps entity-redundancy all
+snmp-server traps sensor
+snmp-server traps copy-complete
+snmp-server ifmib stats cache
+snmp-server queue-length 1000
+!
+!

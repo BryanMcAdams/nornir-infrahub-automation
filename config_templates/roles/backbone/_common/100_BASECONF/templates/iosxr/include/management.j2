@@ -1,0 +1,31 @@
+username netadmin
+ group root-lr
+ group cisco-support
+ secret 10 $6$PLACEHOLDER_HASH
+!
+!
+{% if "platform8608" in host.groups %}
+ipv4 virtual address vrf MGMT {{ host.data.management_vip }}
+!
+interface MgmtEth0/RP0/CPU0/0
+ vrf MGMT
+ description [remote:{{ host.data.management_0_remote | lower }}] [remote_int:{{ host.data.management_0_remote_int }}] [vrf:MGMT]
+ ipv4 address {{ host.data.management_0 | ip }} {{ host.data.management_0 | netmask }}
+!
+interface MgmtEth0/RP1/CPU0/0
+ vrf MGMT
+ description [remote:{{ host.data.management_1_remote | lower }}] [remote_int:{{ host.data.management_1_remote_int }}] [vrf:MGMT]
+ ipv4 address {{ host.data.management_1 | ip }} {{ host.data.management_1 | netmask }}
+!
+{% else %}
+interface MgmtEth0/RP0/CPU0/0
+ vrf MGMT
+ description [remote:{{ host.data.management_0_remote | lower }}] [remote_int:{{ host.data.management_0_remote_int }}] [vrf:MGMT]
+ ipv4 address {{ host.data.management_0 | ip }} {{ host.data.management_0 | netmask }}
+{% endif %}
+router static
+ vrf MGMT
+  address-family ipv4 unicast
+   0.0.0.0/0 {{ host.data.management_gw }}
+!
+!

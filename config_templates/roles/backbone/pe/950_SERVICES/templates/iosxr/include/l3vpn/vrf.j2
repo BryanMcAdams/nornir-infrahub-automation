@@ -1,0 +1,70 @@
+
+
+{% if host.get("Flex", "") %}
+{% for algo in host.get("Flex_Algos", "") %}
+extcommunity-set opaque color{{ algo.name }}
+  {{ algo.name }}
+end-set
+!
+route-policy RPL_ALGO_{{ algo.descr }}
+  set extcommunity color color{{ algo.name }}
+  pass
+end-policy
+{% endfor %}
+!
+route-policy RPL_PASS_ALL
+  pass
+end-policy
+!
+prefix-set PL_DEFAULT_IPV4 
+    0.0.0.0/0 
+end-set 
+!
+prefix-set PL_DEFAULT_IPV6 
+    ::/0 
+end-set 
+!
+{#SEE MACROS FOR CONFIG#}
+{{ macros.build_ecm(host) }}
+!
+route-policy RPL_VRF_TRANSIT_IPV4_EXPORT 
+  if destination in PL_DEFAULT_IPV4 then 
+    set extcommunity rt ECM_VRF_TRANSIT_DEFAULT_ONLY 
+  else 
+    set extcommunity rt ECM_VRF_TRANSIT_DEFAULT_FREE 
+  endif 
+end-policy 
+!
+route-policy RPL_VRF_TRANSIT_IPV6_EXPORT 
+  if destination in PL_DEFAULT_IPV6 then 
+    set extcommunity rt ECM_VRF_TRANSIT_DEFAULT_ONLY 
+  else 
+    set extcommunity rt ECM_VRF_TRANSIT_DEFAULT_FREE
+  endif 
+end-policy 
+!
+route-policy RPL_VRF_GRT-U_IPV4_EXPORT 
+  if community matches-any CM_{{host.get("site", "") | upper}}_ROUTES then
+    set extcommunity rt ECM_VRF_GRT-U
+    pass
+  endif 
+end-policy 
+!
+route-policy RPL_VRF_GRT-U_IPV6_EXPORT 
+  if community matches-any CM_{{host.get("site", "") | upper}}_ROUTES then
+    set extcommunity rt ECM_VRF_GRT-U
+    pass
+  endif 
+end-policy 
+!
+{% endif %}
+{% for vrf in host.data.services.l3vpn %}
+!
+vrf {{ vrf.name }}
+{% for protocol in (4,6) %}
+  address-family ipv{{protocol}} unicast
+{{ macros.build_rts(vrf.name, host, protocol) }}
+{% endfor %}
+{% endfor %}
+!
+!

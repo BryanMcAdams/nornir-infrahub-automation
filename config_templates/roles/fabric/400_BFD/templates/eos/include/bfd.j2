@@ -1,0 +1,28 @@
+{# Configure l2 bfd over MLAG #}
+{% set hostname = host.name.split('.', 1)[0] | lower %}
+{% if hostname.endswith(('01', 'a')) -%}
+bfd local-address 172.31.255.254
+{% elif hostname.endswith(('02', 'b')) -%}
+bfd local-address 172.31.255.255
+{% endif -%}
+!
+interface Port-Channel1
+  {% if hostname.endswith(('01', 'a')) -%}
+  bfd neighbor 172.31.255.255
+  {% elif hostname.endswith(('02', 'b')) -%}
+  bfd neighbor 172.31.255.254
+  {% endif -%}
+  bfd per-link rfc-7130
+!
+{# Configure uplink interfaces with BoB #}
+{% for interface in host.data.network_interfaces %}
+interface {{ interface.name }}
+  bfd interval 500 min_rx 500 multiplier 5
+  bfd per-link rfc-7130
+  {% if host.data.role in ['leaf', 'routeserver'] or 'fabric' in (interface.remote | default('') | lower) -%}
+  bfd neighbor {{ interface.ipv4 | ip }}
+  {% else -%}
+  bfd neighbor {{ interface.ipv4 | peer_ip }}
+  {% endif -%}
+!
+{% endfor %}

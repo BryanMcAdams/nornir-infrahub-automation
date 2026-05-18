@@ -1,0 +1,19 @@
+segment-routing
+ traffic-eng
+  pcc
+   source-address ipv4 {{ host.data.underlay_loopback.loopback0 }}
+{% for pce in host.data.sr_pce %}
+   pce address ipv4 {{ pce.ip }}
+    precedence {{ pce.precedence }}
+   !
+{% endfor %}
+   report-all
+   redundancy pcc-centric
+   timers delegation-timeout 10
+   timers deadtimer 60
+   timers initiated state 15
+   timers initiated orphan 10
+  !
+ !
+!
+!

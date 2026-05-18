@@ -1,0 +1,29 @@
+flow exporter-map ccni
+ packet-length 1468
+ version v9
+  options sampler-table timeout 15
+  template data timeout 15
+  template options timeout 15
+ !
+ transport udp 2055
+ source MgmtEth{{ host.data.management_int }}
+ destination {{ host.get("cwdg_cloud", "") }} vrf MGMT
+!
+flow monitor-map ccni
+ record ipv4
+ exporter ccni
+ cache entries 1000000
+ cache timeout active 12
+ cache timeout update 15
+!
+flow monitor-map ccni-ipv6
+ record ipv6
+ exporter ccni
+ cache entries 1000000
+ cache timeout active 12
+ cache timeout update 15
+!
+sampler-map ccni-sampler
+random 1 out-of 1000
+!
+!

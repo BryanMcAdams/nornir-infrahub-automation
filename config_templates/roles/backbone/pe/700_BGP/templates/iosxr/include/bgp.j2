@@ -1,0 +1,62 @@
+!
+router bgp {{host.get("asn", "")}}
+ nsr
+ bgp router-id {{ host.data.underlay_loopback.loopback0 }}
+ bgp graceful-restart restart-time 120
+ bgp graceful-restart stalepath-time 360
+ bgp graceful-restart
+{% if host.get("bfd") %}
+ bfd minimum-interval 6500
+ bfd multiplier 7
+{% endif %}
+ !
+ address-family ipv4 unicast
+ !
+ address-family ipv6 unicast
+ !
+ address-family ipv4 mvpn
+ !
+ address-family vpnv4 unicast
+  update wait-install
+  additional-paths receive
+  additional-paths send
+  additional-paths selection route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+  !
+ !
+ address-family vpnv6 unicast
+  update wait-install
+  additional-paths receive
+  additional-paths send
+  additional-paths selection route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+ !
+ address-family ipv4 rt-filter
+ !
+ address-family l2vpn evpn
+ !
+ neighbor-group ROUTE_REFLECTORS
+  remote-as {{host.get("asn", "")}}
+{% if host.get("bfd") %}
+  bfd fast-detect
+{% endif %}
+  update-source Loopback0
+  !
+  address-family ipv4 unicast
+  !
+  address-family ipv4 mvpn
+  !
+  address-family vpnv4 unicast
+  !
+  address-family vpnv6 unicast
+  !
+  address-family l2vpn evpn
+   route-policy RPL_CNC_RR_PARENT_POLICY in
+  !
+ !
+!
+{% for host in host.data.route_reflectors %}
+  neighbor {{ host.ip }}
+    use neighbor-group ROUTE_REFLECTORS
+{% endfor %}
+  !
+!
+!

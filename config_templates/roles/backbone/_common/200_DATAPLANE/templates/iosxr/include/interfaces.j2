@@ -1,0 +1,74 @@
+{#Configure UNUSED interfaces#}
+{% if 'platform' in (host.groups | map(attribute='name') | join(' ')) and host.data.role not in ['RRR']%}
+{% for mod in host.data.installed_modules %}
+{% set mod_def = host.module_catalog.get(mod.type) %}
+{% for block in mod_def.interfaces %}
+{% set start = block.get('start', 0) %}
+{% for p in range(start, start + block.ports) %}
+interface {{ block.pattern
+  | replace('{slot}', mod.slot)
+  | replace('{port}', p|string) }}
+  description UNUSED
+  shutdown
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% endif %}
+!
+{#Configure DATA interfaces#}
+{% for interface in host.data.network_interfaces %}
+{% set inter_data = {
+  'remote': interface.remote,
+  'remote_int': interface.remote_int,
+  'peer': interface.isp,
+  'cid': interface.cid
+} %}
+!
+interface {{ interface.name }}
+  description{% for k, v in inter_data.items() if v is defined %} [{{ k }}:{{ v }}]{% endfor +%}
+  mtu {{interface.mtu}}
+{% if interface.vlan != 0 %}
+  encapsulation dot1q {{ interface.vlan }}
+{% endif %}
+{% if ('Bundle-Ether' not in interface.name) and (interface.vlan == 0) %}
+  carrier-delay up 0 down 0
+{% endif %}
+{% if host.data.role in ['ProviderEdge', 'RRR'] and 'pe02' in (interface.remote | default('') | lower) %}
+  ipv4 address {{ interface.ipv4 }}
+{% elif host.data.role in ['ProviderEdge', 'RRR'] %}
+  ipv4 address {{ interface.ipv4 | peer_ip_with_mask }}
+{% else %}
+  ipv4 address {{ interface.ipv4 }}
+{% endif %}
+{% if host.get("netflow", "") %}
+  flow ipv4 monitor ccni sampler ccni-sampler ingress
+{% if 'ipv6' in interface %}
+  flow ipv6 monitor ccni-ipv6 sampler ccni-sampler ingress
+{% endif %}
+{% endif %}
+  load-interval 30
+  no shutdown
+!
+{% endfor %}
+{% for bundle in host.data.bundle_members if bundle.enable %}
+{% set inter_data = {
+  'remote': bundle.remote,
+  'remote_int': bundle.remote_int,
+  'peer': bundle.isp,
+  'cid': bundle.cid
+} %}
+interface {{ bundle.member }}
+ description{% for k, v in inter_data.items() if v is defined %} [{{ k }}:{{ v }}]{% endfor +%}
+ bundle id {{ bundle.id }} mode active
+ lldp
+  enable
+ no shutdown
+ carrier-delay up 0 down 0
+ load-interval 30
+!
+{% endfor %}
+!
+!
+
+
+

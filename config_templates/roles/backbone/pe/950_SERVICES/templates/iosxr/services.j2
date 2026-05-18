@@ -1,0 +1,51 @@
+{% import 'macros.j2' as macros %}
+!
+{% if host.data.services.l3vpn is defined and host.data.services.l3vpn %}
+!
+{% include "include/l3vpn/vrf.j2" %}
+!
+{% include "include/l3vpn/bgp.j2" %}
+!
+{% endif %}
+{% if host.data.services.l2transport_interfaces is defined and host.data.services.l2transport_interfaces %}
+{% include "include/interfaces/l2transport_interfaces.j2" %}
+{% endif %}
+{% if host.data.services.bvi is defined and host.data.services.bvi %}
+{% include "include/interfaces/bvi.j2" %}
+{% endif %}
+{% if host.data.services.l3_interfaces is defined and host.data.services.l3_interfaces %}
+{% include "include/interfaces/l3_interfaces.j2" %}
+{% endif %}
+{% if host.data.services.bundle_members is defined and host.data.services.bundle_members %}
+{% include "include/interfaces/bundle-ether-mh.j2" %}
+{% endif %}
+{% if host.data.services.evpn_vpws is defined and host.data.services.evpn_vpws %}
+{% include "include/l2vpn/evpn-vpws.j2" %}
+{% endif %}
+{% if host.data.services.evpn_sh is defined and host.data.services.evpn_sh %}
+{% include "include/l2vpn/evpn-sh.j2" %}
+{% endif %}
+{% if host.data.services.vpls is defined and host.data.services.vpls %}
+{% include "include/l2vpn/vpls.j2" %}
+{% endif %}
+{% if host.data.services.evpn_vpws_fxc is defined and host.data.services.evpn_vpws_fxc %}
+{% include "include/l2vpn/evpn-vpws-fxc.j2" %}
+{% endif %}
+{% if host.data.services.evpn_mh is defined and host.data.services.evpn_mh %}
+{% include "include/l2vpn/evpn-mh.j2" %}
+{% endif %}
+{% if host.get("mpls_mldp", "") and host.data.services.mvpn is defined and host.data.services.mvpn %}
+!
+{% include "include/mvpn/vrf.j2" %}
+!
+{% if host.get("msdp", "") == true %}
+{% include "include/mvpn/msdp.j2" %}
+{% endif %}
+!
+{% include "include/mvpn/multicast.j2" %}
+!
+{% include "include/mvpn/pim.j2" %}
+!
+{% include "include/mvpn/igmp.j2" %}
+!
+{% endif %}

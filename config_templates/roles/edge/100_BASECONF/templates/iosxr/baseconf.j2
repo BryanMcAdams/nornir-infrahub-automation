@@ -1,0 +1,21 @@
+{# Extract management interface info from Device dataclass #}
+{% set ns = namespace(mgmt_int="0/RP0/CPU0/0") %}
+{% for p in device.physical_interfaces if p.name.startswith("MgmtEth") %}
+{% set ns.mgmt_int = p.name | replace("MgmtEth", "") %}
+{% endfor %}
+{% set mgmt_int = ns.mgmt_int %}
+{% set mgmt_ip = device.management_address or "" %}
+{% set mgmt_gw = device.management_gateway | ip if device.management_gateway else "" %}
+{% include "include/base.j2" %}
+!
+{% include "include/aaa.j2" %}
+!
+{% include "include/management.j2" %}
+!
+{% include "include/snmp.j2" %}
+!
+{% include "include/banner.j2" %}
+!
+{% if device.sflow %}
+{% include "include/netflow.j2" %}
+{% endif %}

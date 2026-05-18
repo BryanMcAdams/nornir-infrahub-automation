@@ -1,0 +1,136 @@
+hostname {{ host.name }}
+clock timezone EST America/New_York
+logging trap informational
+{% if not host.data.xrd %}
+logging events level informational
+{% endif %}
+logging facility local7
+logging {{ host.get("cwdg", "")  }} vrf MGMT port {{ host.get("cwdg_syslog_port", "")  }}
+logging {{ host.get("telemetry_server", "")  }} vrf MGMT port {{ host.get("grpc_port", "")  }}
+{% if host.get("splunk_enable", "") %}
+logging {{ host.get("splunk_server", "")  }} vrf MGMT port {{ host.get("splunk_syslog_port", "")  }}
+{% endif %}
+
+logging hostnameprefix {{ host.name }}
+logging source-interface MgmtEth{{ host.data.management_int }}
+logging console debugging
+logging monitor debugging
+logging format rfc5424
+logging suppress duplicates
+logging events link-status software-interfaces
+service timestamps log datetime msec show-timezone year
+service timestamps debug datetime msec
+{% if not host.data.xr_7 %}
+service unsupported-transceiver
+{% endif %}
+{% if host.data.dnx %}
+hw-module profile segment-routing srv6 mode micro-segment format f3216
+{% endif %}
+domain name net.meridian.example.com
+domain lookup disable
+!
+vrf MGMT
+ address-family ipv4 unicast
+ !
+ address-family ipv6 unicast
+ !
+!
+!
+domain vrf MGMT name-server {{ host.get("primary_dns_server", "") }}
+domain vrf MGMT lookup source-interface MgmtEth{{ host.data.management_int }}
+!
+call-home
+ vrf MGMT
+ service active
+ contact smart-licensing
+ source-interface MgmtEth0/RP0/CPU0/0
+ profile CiscoTAC-1
+  active
+  destination transport-method http
+ !
+!
+{% if not host.data.xrd %}
+ntp
+ server vrf MGMT {{ host.get("primary_ntp_server", "") }}
+ source vrf MGMT MgmtEth{{ host.data.management_int }}
+ update-calendar
+!
+{% endif %}
+!
+ssh server v2
+ssh server vrf MGMT
+ssh timeout 120
+ssh server netconf port 830
+ssh server netconf vrf MGMT
+ssh server logging
+ssh server session-limit 100
+ssh client vrf MGMT
+!
+grpc
+ vrf MGMT
+ port {{ host.get("grpc_port", "")  }}
+ no-tls
+ address-family ipv4
+!
+netconf-yang agent
+ ssh
+!
+ipv4 access-list ACL_MGMT_ACCESS
+ 10  remark ** ADM1 Util, DMZ and NMS **
+ 20  permit ipv4 10.1.240.0 0.0.0.255 any
+ 30  permit ipv4 10.1.120.0 0.0.1.255 any
+ 40  permit ipv4 10.1.192.0 0.0.1.255 any
+ 50  remark ** ADM2 Util, DMZ and NMS **
+ 60  permit ipv4 10.2.240.0 0.0.0.255 any
+ 70  permit ipv4 10.2.120.0 0.0.1.255 any
+ 80  permit ipv4 10.2.192.0 0.0.1.255 any
+ 90  remark ** ADM3 Util, DMZ and NMS **
+ 100 permit ipv4 10.3.240.0 0.0.0.255 any
+ 110 permit ipv4 10.3.120.0 0.0.1.255 any
+ 120 permit ipv4 10.3.192.0 0.0.1.255 any
+ 130 remark ** ADM4 Util, DMZ and NMS **
+ 140 permit ipv4 10.4.240.0 0.0.0.255 any
+ 150 permit ipv4 10.4.120.0 0.0.1.255 any
+ 160 permit ipv4 10.4.192.0 0.0.1.255 any
+ 170 remark ** ADM5 Util, DMZ and NMS **
+ 180 permit ipv4 10.5.240.0 0.0.0.255 any
+ 190 permit ipv4 10.5.120.0 0.0.1.255 any
+ 200 permit ipv4 10.5.192.0 0.0.1.255 any
+ 210 remark ** ADM6 Util, DMZ and NMS **
+ 220 permit ipv4 10.6.240.0 0.0.0.255 any
+ 230 permit ipv4 10.6.120.0 0.0.1.255 any
+ 240 permit ipv4 10.6.192.0 0.0.1.255 any
+ 250 remark ** ADM7 Util, DMZ and NMS **
+ 260 permit ipv4 10.7.240.0 0.0.0.255 any
+ 270 permit ipv4 10.7.120.0 0.0.1.255 any
+ 280 permit ipv4 10.7.192.0 0.0.1.255 any
+ 290 remark ** IAD1 NMS **
+ 300 permit ipv4 10.167.40.0 0.0.0.255 any
+ 310 permit ipv4 10.167.128.0 0.0.1.255 any
+ 320 remark ** LAS1 NMS **
+ 330 permit ipv4 10.166.40.0 0.0.0.255 any
+ 340 permit ipv4 10.166.128.0 0.0.1.255 any
+ 350 remark ** AMS1 NMS **
+ 360 permit ipv4 10.186.32.0/23 any
+!
+line default
+ transport input ssh
+ access-class ingress ACL_MGMT_ACCESS
+ exec-timeout 0 0
+ width 107
+ length 37
+ absolute-timeout 0
+!
+vty-pool default 0 99 line-template default
+!
+xml agent tty
+ iteration off
+!
+netconf-yang agent ssh
+netconf agent tty
+!
+install
+    repository local-repo
+        url file:///harddisk:/rpm_repo
+!
+!

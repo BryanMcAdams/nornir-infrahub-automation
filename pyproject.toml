@@ -1,0 +1,17 @@
+[project]
+name = "nornir-projectv2"
+version = "0.1.0"
+description = "Nornir-based config generation from Infrahub source of truth"
+requires-python = ">=3.10"
+dependencies = [
+    "nornir>=3.4,<4",
+    "nornir-utils>=0.2,<1",
+    "infrahub-sdk>=0.14,<1",
+    "jinja2>=3.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+]

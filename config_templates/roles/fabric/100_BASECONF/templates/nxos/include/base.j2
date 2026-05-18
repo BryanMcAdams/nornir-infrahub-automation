@@ -1,0 +1,110 @@
+hostname {{ host.name }}
+!
+ip domain-lookup
+ip domain-name net.meridian.example.com
+ip name-server {{ host.get("primary_dns_server", "")  }} {{ host.get("secondary_dns_server", "")  }} use-vrf management
+ip tacacs source-interface mgmt0
+!
+vdc {{ host.name }} id 1
+  limit-resource vlan minimum 16 maximum 4094
+  limit-resource vrf minimum 2 maximum 4096
+  limit-resource port-channel minimum 0 maximum 511
+  limit-resource m4route-mem minimum 58 maximum 58
+  limit-resource m6route-mem minimum 8 maximum 8
+!
+vrf context management
+!
+nxapi http port 80
+nxapi use-vrf management
+!
+no password strength-check
+!
+ip igmp querier-elect strict
+!
+hardware profile multicast flex-stats-enable
+!
+copp profile strict
+!
+logging message interface type ethernet description
+errdisable recovery interval 600
+errdisable recovery cause link-flap
+errdisable recovery cause udld
+errdisable recovery cause bpduguard
+!
+{% if host.data.role == "leaf" %}
+service dhcp
+ip dhcp relay
+ip dhcp relay information option
+ip dhcp relay sub-option type cisco
+ip dhcp relay information option vpn
+ipv6 dhcp relay
+ipv6 dhcp relay option vpn
+{% endif %}
+!
+icam monitor scale
+!
+ip access-list ACL_MGMT_ACCESS
+  10 remark ** ADM1 Util, DMZ and NMS **
+  20 permit ip 10.1.240.0/24 any 
+  30 permit ip 10.1.120.0/23 any 
+  40 permit ip 10.1.192.0/23 any 
+  50 remark ** ADM2 Util, DMZ and NMS **
+  60 permit ip 10.2.240.0/24 any 
+  70 permit ip 10.2.120.0/23 any 
+  80 permit ip 10.2.192.0/23 any 
+  90 remark ** ADM3 Util, DMZ and NMS **
+  100 permit ip 10.3.240.0/24 any 
+  110 permit ip 10.3.120.0/23 any 
+  120 permit ip 10.3.192.0/23 any 
+  130 remark ** ADM4 Util, DMZ and NMS **
+  140 permit ip 10.4.240.0/24 any 
+  150 permit ip 10.4.120.0/23 any 
+  160 permit ip 10.4.192.0/23 any 
+  170 remark ** ADM5 Util, DMZ and NMS **
+  180 permit ip 10.5.240.0/24 any 
+  190 permit ip 10.5.120.0/23 any 
+  200 permit ip 10.5.192.0/23 any 
+  210 remark ** ADM6 Util, DMZ and NMS **
+  220 permit ip 10.6.240.0/24 any 
+  230 permit ip 10.6.120.0/23 any 
+  240 permit ip 10.6.192.0/23 any 
+  250 remark ** ADM7 Util, DMZ and NMS **
+  260 permit ip 10.7.240.0/24 any 
+  270 permit ip 10.7.120.0/23 any 
+  280 permit ip 10.7.192.0/23 any 
+  290 remark ** IAD1 NMS **
+  300 permit ip 10.167.40.0/24 any 
+  310 permit ip 10.167.128.0/23 any 
+  320 remark ** LAS1 NMS **
+  330 permit ip 10.166.40.0/24 any 
+  340 permit ip 10.166.128.0/23 any 
+  350 remark ** AMS1 NMS **
+  360 permit ip 10.186.32.0/23 any 
+!
+banner motd #
+==========================================================================
+        UNAUTHORIZED ACCESS TO THIS NETWORK DEVICE IS PROHIBITED.
+--------------------------------------------------------------------------
+  You must have explicit permission to access or configure this device.
+--------------------------------------------------------------------------
+                    Please log in using your account.
+--------------------------------------------------------------------------
+All activities performed on this device may be logged, and violations of
+this policy may result in disciplinary action, and may be reported to law
+enforcement. There is no right to privacy on this device.
+==========================================================================
+#
+
+as-format asdot
+!
+cli alias name wr copy r s
+line console
+line vty
+  access-class ACL_MGMT_ACCESS in
+{% for server in host.get("logging_servers", []) %}
+logging server {{ server }} 6 port {{ host.get("logging_port", []) }} use-vrf management facility local6
+{% endfor %}
+logging origin-id string {{ host.name.split('.', 1)[0] }}-{{ host.name.split('.', 1)[1] }}
+logging source-interface mgmt0
+logging monitor 7
+no logging console

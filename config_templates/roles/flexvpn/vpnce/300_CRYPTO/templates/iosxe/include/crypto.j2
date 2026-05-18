@@ -1,0 +1,29 @@
+{% set role_data = device.role.role_data if device.role else {} %}
+{% set hubs = role_data.get("hubs", {}) %}
+{% set psk = role_data.get("psk_encrypted", "XXXXX") %}
+crypto ikev2 keyring MYKEYS
+{% for hub_name, hub in hubs.items() %}
+    peer {{ hub.get("peer_name", "VPNPE01." + hub_name) }}
+        address {{ hub.get("tunnel_dst", "") }}
+        pre-shared-key {{ psk }}
+    !
+{% endfor %}
+    peer SPOKES
+        address 0.0.0.0 0.0.0.0
+        pre-shared-key {{ psk }}
+!
+crypto ikev2 profile default
+{% for hub_name, hub in hubs.items() %}
+    match identity remote address {{ hub.get("tunnel_dst", "") }} 255.255.255.255
+{% endfor %}
+    match identity remote address 0.0.0.0
+    authentication remote pre-share
+    authentication local pre-share
+    keyring local MYKEYS
+    dpd 30 5 on-demand
+    aaa authorization group psk list default default
+!
+crypto isakmp invalid-spi-recovery
+!
+crypto ipsec profile default
+    set ikev2-profile default

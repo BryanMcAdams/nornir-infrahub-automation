@@ -1,0 +1,25 @@
+query BreakoutCheck($device_id: ID!) {
+  NetworkDevice(ids: [$device_id]) {
+    edges {
+      node {
+        name { value }
+        model {
+          node {
+            model_number { value }
+            interface_template { value }
+          }
+        }
+        physical_interfaces {
+          edges {
+            node {
+              id
+              name { value }
+              breakout_mode { value }
+              bandwidth { value }
+            }
+          }
+        }
+      }
+    }
+  }
+}

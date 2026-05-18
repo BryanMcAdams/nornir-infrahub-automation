@@ -1,0 +1,686 @@
+{# ============================================================ #}
+{# Route Policy Language - Edge BGP Policies                    #}
+{# IOS-XR Parameterized RPL per Edge Routing Policy Standard    #}
+{# ============================================================ #}
+{# --- Jinja Macros ------------------------------------------- #}
+{% macro peering_in(name, af, cm, ps_depref, asp_depref, default_lp, deny_default=false, pref_asp=none, pref_lp=150) %}
+!
+route-policy {{ name }}
+ if destination in PS_BOGONS_{{ af }} then
+  drop
+ endif
+ if destination in PS_SMALL_{{ af }} then
+  drop
+ endif
+ if destination in PS_INTERNAL_PUBLIC_AGG_{{ af }} then
+  drop
+ endif
+{% if deny_default %}
+ if destination in PS_DEFAULT_{{ af }} then
+  drop
+ endif
+{% endif %}
+ if destination in {{ ps_depref }} then
+  set community {{ cm }} additive
+  set local-preference 50
+  pass
+ endif
+ if as-path in {{ asp_depref }} then
+  set community {{ cm }} additive
+  set local-preference 50
+  pass
+ endif
+{% if pref_asp %}
+ if as-path in {{ pref_asp }} then
+  set community {{ cm }} additive
+  set local-preference {{ pref_lp }}
+  pass
+ endif
+{% endif %}
+ set community {{ cm }} additive
+ set local-preference {{ default_lp }}
+ pass
+end-policy
+{% endmacro %}
+{% macro peering_out(name, cm_drop, cm_nailup, cm_outbound=none) %}
+!
+route-policy {{ name }}
+ if community matches-any {{ cm_drop }} then
+  drop
+ endif
+ if community matches-any {{ cm_nailup }} then
+{% if cm_outbound %}
+  set community {{ cm_outbound }}
+{% else %}
+  delete community all
+{% endif %}
+  pass
+ endif
+ drop
+end-policy
+{% endmacro %}
+{# --- Derive peering communities from asn + pop_code --------- #}
+{% set _asn = host.get("asn", 65300) %}
+{% set _pop = host.get("pop_code", "") %}
+{% set _cm_nailup = _asn ~ ":1" ~ _pop %}
+{% set _cm_public = _asn ~ ":2" ~ _pop %}
+{% set _cm_private = _asn ~ ":3" ~ _pop %}
+{# Derive ISP list from device BGP neighbors (ip_transit session type) #}
+{% set _isp_list = [] %}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "ip_transit" %}
+{% set rpl = (nbr.provider.name | upper | replace("-", "_") | replace(" ", "_")) if nbr.provider else "" %}
+{% if _isp_list | selectattr("name", "equalto", rpl) | list | length == 0 %}
+{% set _ = _isp_list.append({"name": rpl, "asn": nbr.remote_asn, "maintenance": nbr.maintenance}) %}
+{% endif %}
+{% endfor %}
+!
+{# ======================== PREFIX-SETS ======================== #}
+!
+prefix-set PS_BOGONS_V4
+  0.0.0.0/8,
+  10.0.0.0/8 le 32,
+  100.64.0.0/10,
+  127.0.0.0/8,
+  169.254.0.0/16,
+  172.16.0.0/12 le 32,
+  192.0.0.0/24,
+  192.0.2.0/24,
+  192.168.0.0/16 le 32,
+  198.18.0.0/15,
+  198.51.100.0/24,
+  203.0.113.0/24,
+  224.0.0.0/3,
+  255.255.255.255/32
+end-set
+!
+prefix-set PS_BOGONS_V6
+  ::/128,
+  ::1/128,
+  ::ffff:0.0.0.0/96,
+  ::/96,
+  100::/64,
+  2001:10::/28,
+  2001:db8::/32,
+  fc00::/7,
+  fe80::/10,
+  fec0::/10,
+  ff00::/8
+end-set
+!
+prefix-set PS_DEFAULT_V4
+  0.0.0.0/0
+end-set
+!
+prefix-set PS_DEFAULT_V6
+  ::/0
+end-set
+!
+prefix-set PS_SMALL_V4
+  0.0.0.0/0 ge 25 le 32
+end-set
+!
+prefix-set PS_SMALL_V6
+  ::/0 ge 49 le 128
+end-set
+!
+{# Derived from nailup + anycast prefixes #}
+prefix-set PS_INTERNAL_PUBLIC_AGG_V4
+  {{ host.nailup_v4 }}{% if host.get("anycast_v4") %},
+  {{ host.anycast_v4 }}{% endif %}
+
+end-set
+!
+prefix-set PS_INTERNAL_PUBLIC_AGG_V6
+  {{ host.nailup_v6 }}{% if host.get("anycast_v6") %},
+  {{ host.anycast_v6 }}{% endif %}
+
+end-set
+!
+prefix-set PS_INTERNAL_PUBLIC_V4
+  {{ host.nailup_v4 }} le 32{% if host.get("anycast_v4") %},
+  {{ host.anycast_v4 }} le 32{% endif %}
+
+end-set
+!
+prefix-set PS_INTERNAL_PUBLIC_V6
+  {{ host.nailup_v6 }} le 128{% if host.get("anycast_v6") %},
+  {{ host.anycast_v6 }} le 128{% endif %}
+
+end-set
+!
+{# ============================================================ #}
+{# Per-Provider Prefix-Sets (from PrefixPreference data)        #}
+{# ============================================================ #}
+{# Build lookup: provider_upper -> {v4: [cidrs], v6: [cidrs]} for depref #}
+{% set _pfx_depref = {} %}
+{% for pp in device.prefix_preferences if pp.enabled and pp.policy_action == "depref" and pp.provider %}
+{% set _key = pp.provider | upper | replace("-", "_") | replace(" ", "_") %}
+{% if _key not in _pfx_depref %}{% set _ = _pfx_depref.update({_key: {"v4": [], "v6": []}}) %}{% endif %}
+{% if pp.ipv4_cidr %}{% set _ = _pfx_depref[_key]["v4"].append(pp.ipv4_cidr) %}{% endif %}
+{% if pp.ipv6_cidr %}{% set _ = _pfx_depref[_key]["v6"].append(pp.ipv6_cidr) %}{% endif %}
+{% endfor %}
+{# Collect global (no provider) depref prefixes #}
+{% set _pfx_depref_global = {"v4": [], "v6": []} %}
+{% for pp in device.prefix_preferences if pp.enabled and pp.policy_action == "depref" and not pp.provider %}
+{% if pp.ipv4_cidr %}{% set _ = _pfx_depref_global["v4"].append(pp.ipv4_cidr) %}{% endif %}
+{% if pp.ipv6_cidr %}{% set _ = _pfx_depref_global["v6"].append(pp.ipv6_cidr) %}{% endif %}
+{% endfor %}
+{% for provider in _isp_list %}
+{% set _prov_v4 = _pfx_depref.get(provider.name, {}).get("v4", []) %}
+{% set _prov_v6 = _pfx_depref.get(provider.name, {}).get("v6", []) %}
+!
+prefix-set PS_{{ provider.name | upper }}_DEPREF_V4
+{% for cidr in _prov_v4 %}
+  {{ cidr }}{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not _prov_v4 %}
+  255.255.255.255/32
+{% endif %}
+end-set
+!
+prefix-set PS_{{ provider.name | upper }}_DEPREF_V6
+{% for cidr in _prov_v6 %}
+  {{ cidr }}{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not _prov_v6 %}
+  ffff:ffff:ffff::/48
+{% endif %}
+end-set
+{% endfor %}
+!
+prefix-set PS_DEPREF_V4
+{% for cidr in _pfx_depref_global["v4"] %}
+  {{ cidr }}{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not _pfx_depref_global["v4"] %}
+  255.255.255.255/32
+{% endif %}
+end-set
+!
+prefix-set PS_DEPREF_V6
+{% for cidr in _pfx_depref_global["v6"] %}
+  {{ cidr }}{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not _pfx_depref_global["v6"] %}
+  ffff:ffff:ffff::/48
+{% endif %}
+end-set
+!
+prefix-set PS_PUBLIC_PEERING_DEPREF_V4
+  255.255.255.255/32
+end-set
+!
+prefix-set PS_PUBLIC_PEERING_DEPREF_V6
+  ffff:ffff:ffff::/48
+end-set
+!
+{# ============================================================ #}
+{# Per-Provider AS-Path-Sets (from ASNPreference data)          #}
+{# maintenance=true: match provider ASN to depref all routes     #}
+{# ============================================================ #}
+{# Build lookup: provider_upper -> {depref: [regex], pref: [regex]} for transit #}
+{% set _asp_transit = {} %}
+{% for ap in device.asn_preferences if ap.enabled and ap.peer_type == "transit" and ap.provider %}
+{% set _key = ap.provider | upper | replace("-", "_") | replace(" ", "_") %}
+{% if _key not in _asp_transit %}{% set _ = _asp_transit.update({_key: {"depref": [], "pref": []}}) %}{% endif %}
+{% if ap.preference in ("depref", "pref") and ap.asn_regex %}{% set _ = _asp_transit[_key][ap.preference].append(ap.asn_regex) %}{% endif %}
+{% endfor %}
+{# Build PNI depref as-path entries #}
+{% set _asp_pni_depref = [] %}
+{% for ap in device.asn_preferences if ap.enabled and ap.peer_type == "pni" and ap.preference == "depref" and ap.asn_regex %}
+{% set _ = _asp_pni_depref.append(ap.asn_regex) %}
+{% endfor %}
+{# Build IXP depref as-path entries #}
+{% set _asp_ixp_depref = [] %}
+{% for ap in device.asn_preferences if ap.enabled and ap.peer_type == "ixp" and ap.preference == "depref" and ap.asn_regex %}
+{% set _ = _asp_ixp_depref.append(ap.asn_regex) %}
+{% endfor %}
+{% for provider in _isp_list %}
+{% set _prov_depref = _asp_transit.get(provider.name, {}).get("depref", []) %}
+{% set _prov_pref = _asp_transit.get(provider.name, {}).get("pref", []) %}
+!
+as-path-set ASP_{{ provider.name | upper }}_DEPREF
+{% if provider.maintenance %}
+  ios-regex '_{{ provider.asn }}_'{{ "," if _prov_depref else "" }}
+{% endif %}
+{% for regex in _prov_depref %}
+  ios-regex '{{ regex }}'{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not provider.maintenance and not _prov_depref %}
+  ios-regex 'NOMATCH^'
+{% endif %}
+end-set
+!
+as-path-set ASP_{{ provider.name | upper }}_PREF
+{% for regex in _prov_pref %}
+  ios-regex '{{ regex }}'{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not _prov_pref %}
+  ios-regex 'NOMATCH^'
+{% endif %}
+end-set
+{% endfor %}
+!
+as-path-set ASP_PRIVATE_PEERING_DEPREF_IN
+{% for regex in _asp_pni_depref %}
+  ios-regex '{{ regex }}'{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not _asp_pni_depref %}
+  ios-regex '^$'
+{% endif %}
+end-set
+!
+as-path-set ASP_PUBLIC_PEERING_DEPREF_IN
+{% for regex in _asp_ixp_depref %}
+  ios-regex '{{ regex }}'{{ "," if not loop.last else "" }}
+{% endfor %}
+{% if not _asp_ixp_depref %}
+  ios-regex 'NOMATCH^'
+{% endif %}
+end-set
+{# Per-provider custom PNI AS-path-sets #}
+{% for provider in device.device_data.get("pni_policies", []) %}
+{% if provider.get("pref_asns") %}
+!
+as-path-set ASP_{{ provider.name | upper }}_PREF_IN
+{% for pattern in provider.pref_asns %}
+  ios-regex '{{ pattern }}'{{ "," if not loop.last else "" }}
+{% endfor %}
+end-set
+{% endif %}
+{% endfor %}
+!
+{# ============================================================ #}
+{# Per-Provider Community-Sets                                  #}
+{# ============================================================ #}
+{% for provider in _isp_list %}
+!
+community-set CM_{{ provider.name | upper }}_PEERING
+  {{ _cm_public }}
+end-set
+!
+community-set CM_{{ provider.name | upper }}_DROP_OUT
+  65000:{{ provider.asn }},
+  65000:0
+end-set
+!
+community-set CM_{{ provider.name | upper }}_PREPEND_OUT
+  65001:{{ provider.asn }}
+end-set
+{% set _rtbh = host.get("rtbh_communities", {}).get(provider.name | upper, "") %}
+!
+community-set CM_{{ provider.name | upper }}_NULLROUTE
+{% if _rtbh %}
+  {{ _rtbh }}
+{% else %}
+  65006:6666
+{% endif %}
+end-set
+{% endfor %}
+!
+{# ===================== COMMON COMMUNITY-SETS ================ #}
+!
+community-set CM_ANY_PEERING
+  ios-regex '[1-4294967040]:[2-3][0-9][0-9][0-9][0-9]'
+end-set
+!
+community-set CM_ANY_TRANSIT
+  ios-regex '[1-4294967040]:1[0-9][0-9][0-9][0-9]'
+end-set
+!
+{% if _pop %}
+community-set CM_NAIL_UP_{{ host.get("site", "") | upper }}
+  {{ _cm_nailup }}{% for provider in _isp_list if provider.maintenance %},
+  65001:{{ provider.asn }}{% endfor %}
+
+end-set
+!
+{% endif %}
+community-set CM_NULLROUTE
+  65006:6666
+end-set
+!
+community-set CM_GSHUT
+  graceful-shutdown
+end-set
+!
+{# ===================== PEERING COMMUNITY-SETS ================ #}
+{% if _pop %}
+!
+community-set CM_PRIVATE_PEERING
+  {{ _cm_private }}
+end-set
+{% endif %}
+!
+community-set CM_PRIVATE_PEERING_DROP_OUT
+  65301:0,
+  65000:0
+end-set
+{% if _pop %}
+!
+community-set CM_ORPHAN_PEERING
+  {{ _cm_private }},
+  65099:1
+end-set
+{% endif %}
+{% if _pop %}
+!
+community-set CM_PUBLIC_PEERING
+  {{ _cm_public }}
+end-set
+{% endif %}
+!
+community-set CM_PUBLIC_PEERING_DROP_OUT
+  65300:0,
+  65000:0
+end-set
+{# Per-provider custom community-sets #}
+{% for provider in device.device_data.get("pni_policies", []) %}
+{% if provider.get("outbound_communities") %}
+!
+community-set CM_{{ provider.name | upper }}_OUTBOUND
+{% for cm in provider.outbound_communities %}
+  {{ cm }}{{ "," if not loop.last else "" }}
+{% endfor %}
+end-set
+{% endif %}
+{% endfor %}
+!
+{# ============================================================ #}
+{# Parameterized ISP Inbound Policy                             #}
+{# Args: $CM_PEERING, $PS_DEPREF, $ASP_DEPREF, $ASP_PREF       #}
+{# Called as: RPL_ISP_IN_V4(CM_ZAYO_PEERING, PS_ZAYO_DEPREF_V4, #}
+{#            ASP_ZAYO_DEPREF, ASP_ZAYO_PREF)                   #}
+{# ============================================================ #}
+!
+route-policy RPL_ISP_IN_V4($CM_PEERING, $PS_DEPREF, $ASP_DEPREF, $ASP_PREF)
+ if destination in PS_BOGONS_V4 then
+  drop
+ endif
+ if destination in PS_SMALL_V4 then
+  drop
+ endif
+ if destination in PS_INTERNAL_PUBLIC_AGG_V4 then
+  drop
+ endif
+ if destination in $PS_DEPREF then
+  set community $CM_PEERING additive
+  set local-preference 50
+  pass
+ endif
+ if as-path in $ASP_DEPREF then
+  set community $CM_PEERING additive
+  set local-preference 50
+  pass
+ endif
+ if as-path in $ASP_PREF then
+  set community $CM_PEERING additive
+  set local-preference 115
+  pass
+ endif
+ if destination in PS_DEFAULT_V4 then
+  set origin igp
+  set community $CM_PEERING additive
+  pass
+ endif
+ set community $CM_PEERING additive
+ pass
+end-policy
+!
+route-policy RPL_ISP_IN_V6($CM_PEERING, $PS_DEPREF, $ASP_DEPREF, $ASP_PREF)
+ if destination in PS_BOGONS_V6 then
+  drop
+ endif
+ if destination in PS_SMALL_V6 then
+  drop
+ endif
+ if destination in PS_INTERNAL_PUBLIC_AGG_V6 then
+  drop
+ endif
+ if destination in $PS_DEPREF then
+  set community $CM_PEERING additive
+  set local-preference 50
+  pass
+ endif
+ if as-path in $ASP_DEPREF then
+  set community $CM_PEERING additive
+  set local-preference 50
+  pass
+ endif
+ if as-path in $ASP_PREF then
+  set community $CM_PEERING additive
+  set local-preference 115
+  pass
+ endif
+ if destination in PS_DEFAULT_V6 then
+  set origin igp
+  set community $CM_PEERING additive
+  pass
+ endif
+ set community $CM_PEERING additive
+ pass
+end-policy
+!
+{# ============================================================ #}
+{# Parameterized ISP Outbound Policy                            #}
+{# Args: $ASN, $CM_DROP, $CM_PREPEND, $CM_NAIL_UP, $PREPEND_CT #}
+{# Called as: RPL_ISP_OUT_V4(65300, CM_ZAYO_DROP_OUT,           #}
+{#            CM_ZAYO_PREPEND_OUT, CM_NAIL_UP_MIA1, 4)          #}
+{# ============================================================ #}
+!
+route-policy RPL_ISP_OUT_V4($ASN, $CM_DROP, $CM_PREPEND, $CM_NAIL_UP, $CM_PROVIDER_NULLROUTE, $PREPEND_CT)
+ if community matches-any $CM_DROP then
+  drop
+ endif
+ if destination in PS_BOGONS_V4 then
+  drop
+ endif
+ if community matches-any CM_NULLROUTE then
+  set community $CM_PROVIDER_NULLROUTE
+  pass
+ endif
+ if community matches-any $CM_PREPEND then
+  prepend as-path $ASN $PREPEND_CT
+  delete community all
+  pass
+ endif
+ if community matches-any $CM_NAIL_UP then
+  delete community all
+  pass
+ endif
+ drop
+end-policy
+!
+route-policy RPL_ISP_OUT_V6($ASN, $CM_DROP, $CM_PREPEND, $CM_NAIL_UP, $CM_PROVIDER_NULLROUTE, $PREPEND_CT)
+ if community matches-any $CM_DROP then
+  drop
+ endif
+ if destination in PS_BOGONS_V6 then
+  drop
+ endif
+ if community matches-any CM_NULLROUTE then
+  set community $CM_PROVIDER_NULLROUTE
+  pass
+ endif
+ if community matches-any $CM_PREPEND then
+  prepend as-path $ASN $PREPEND_CT
+  delete community all
+  pass
+ endif
+ if community matches-any $CM_NAIL_UP then
+  delete community all
+  pass
+ endif
+ drop
+end-policy
+!
+{# ============================================================ #}
+{# Common Route-Policies                                        #}
+{# ============================================================ #}
+!
+route-policy RPL_DROP_ALL
+ drop
+end-policy
+!
+route-policy RPL_PASS_ALL
+ pass
+end-policy
+!
+route-policy RPL_MAINTENANCE
+ set community CM_GSHUT additive
+ set local-preference 0
+ pass
+end-policy
+!
+{# ==================== Nail-Up / Anycast Tag Policy ========== #}
+{% if _pop %}
+!
+route-policy RPL_NAIL_UP
+ set community CM_NAIL_UP_{{ host.get("site", "") | upper }} additive
+ pass
+end-policy
+!
+{% endif %}
+{# ==================== EDGE iBGP Policies ===================== #}
+!
+route-policy RPL_EDGE_IN_V4
+ pass
+end-policy
+!
+route-policy RPL_EDGE_IN_V6
+ pass
+end-policy
+!
+route-policy RPL_EDGE_OUT_V4
+{% if _pop %}
+ if community matches-any CM_ORPHAN_PEERING then
+  set med +100
+  pass
+ endif
+{% endif %}
+ if community matches-any CM_ANY_PEERING then
+  drop
+ endif
+ if local-preference eq 115 then
+  set med +100
+  pass
+ endif
+ set local-preference 90
+ set med +100
+ pass
+end-policy
+!
+route-policy RPL_EDGE_OUT_V6
+{% if _pop %}
+ if community matches-any CM_ORPHAN_PEERING then
+  set med +100
+  pass
+ endif
+{% endif %}
+ if community matches-any CM_ANY_PEERING then
+  drop
+ endif
+ if local-preference eq 115 then
+  set med +100
+  pass
+ endif
+ set local-preference 90
+ set med +100
+ pass
+end-policy
+!
+{# ==================== Server Policies ======================= #}
+!
+route-policy RPL_SERVERS_IN_V4
+ if destination in PS_INTERNAL_PUBLIC_V4 then
+  pass
+ endif
+ drop
+end-policy
+!
+route-policy RPL_SERVERS_IN_V6
+ if destination in PS_INTERNAL_PUBLIC_V6 then
+  pass
+ endif
+ drop
+end-policy
+!
+route-policy RPL_SERVERS_OUT_V4
+ if destination in PS_DEFAULT_V4 then
+  pass
+ endif
+ drop
+end-policy
+!
+route-policy RPL_SERVERS_OUT_V6
+ if destination in PS_DEFAULT_V6 then
+  pass
+ endif
+ drop
+end-policy
+!
+{# ==================== Route Server Policies ================= #}
+!
+route-policy RPL_ROUTE_SERVER_OUT
+ if community matches-any CM_ANY_PEERING then
+  pass
+ endif
+ drop
+end-policy
+!
+{# ==================== Kentik Policies ======================= #}
+!
+route-policy RPL_KENTIK_IN_V4
+ pass
+end-policy
+!
+route-policy RPL_KENTIK_IN_V6
+ pass
+end-policy
+!
+route-policy RPL_KENTIK_OUT_V4
+ pass
+end-policy
+!
+route-policy RPL_KENTIK_OUT_V6
+ pass
+end-policy
+!
+{# ==================== Private Peering Policies =============== #}
+{% set _cm_nailup_name = "CM_NAIL_UP_" ~ (host.get("site", "") | upper) %}
+{{ peering_in("RPL_PRIVATE_PEERING_IN_V4", "V4", "CM_PRIVATE_PEERING", "PS_DEPREF_V4", "ASP_PRIVATE_PEERING_DEPREF_IN", 150) }}
+{{ peering_in("RPL_PRIVATE_PEERING_IN_V6", "V6", "CM_PRIVATE_PEERING", "PS_DEPREF_V6", "ASP_PRIVATE_PEERING_DEPREF_IN", 150) }}
+{{ peering_out("RPL_PRIVATE_PEERING_OUT_V4", "CM_PRIVATE_PEERING_DROP_OUT", _cm_nailup_name) }}
+{{ peering_out("RPL_PRIVATE_PEERING_OUT_V6", "CM_PRIVATE_PEERING_DROP_OUT", _cm_nailup_name) }}
+!
+{# ==================== Private Peering Orphan Policies ======== #}
+{{ peering_in("RPL_PRIVATE_PEERING_ORPHAN_IN_V4", "V4", "CM_ORPHAN_PEERING", "PS_DEPREF_V4", "ASP_PRIVATE_PEERING_DEPREF_IN", 150) }}
+{{ peering_in("RPL_PRIVATE_PEERING_ORPHAN_IN_V6", "V6", "CM_ORPHAN_PEERING", "PS_DEPREF_V6", "ASP_PRIVATE_PEERING_DEPREF_IN", 150) }}
+!
+{# ==================== Per-IXP Public Peering Policies ========= #}
+{% set ixp_names = [] %}
+{% for nbr in device.bgp_neighbors if nbr.session_type in ["ixp", "route_server"] %}
+{% if nbr.bgp_data.get("ixp_name") and nbr.bgp_data.ixp_name not in ixp_names %}
+{% if ixp_names.append(nbr.bgp_data.ixp_name) %}{% endif %}
+{% endif %}
+{% endfor %}
+{% for ixp_name in ixp_names %}
+{% set ixp_tag = ixp_name | upper | replace(" ", "_") | replace("-", "_") | replace("\n", "") | replace("\r", "") | replace("!", "") %}
+{{ peering_in("RPL_" ~ ixp_tag ~ "_IN_V4", "V4", "CM_PUBLIC_PEERING", "PS_PUBLIC_PEERING_DEPREF_V4", "ASP_PUBLIC_PEERING_DEPREF_IN", 125) }}
+{{ peering_in("RPL_" ~ ixp_tag ~ "_IN_V6", "V6", "CM_PUBLIC_PEERING", "PS_PUBLIC_PEERING_DEPREF_V6", "ASP_PUBLIC_PEERING_DEPREF_IN", 125) }}
+{{ peering_out("RPL_" ~ ixp_tag ~ "_OUT_V4", "CM_PUBLIC_PEERING_DROP_OUT", _cm_nailup_name) }}
+{{ peering_out("RPL_" ~ ixp_tag ~ "_OUT_V6", "CM_PUBLIC_PEERING_DROP_OUT", _cm_nailup_name) }}
+{% endfor %}
+!
+{# ==================== Per-Provider Custom PNI Policies ======= #}
+{% for provider in device.device_data.get("pni_policies", []) %}
+{% set _pref_asp = "ASP_" ~ (provider.name | upper) ~ "_PREF_IN" if provider.get("pref_asns") else none %}
+{{ peering_in("RPL_" ~ (provider.name | upper) ~ "_PNI_IN_V4", "V4", "CM_PRIVATE_PEERING", "PS_DEPREF_V4", "ASP_PRIVATE_PEERING_DEPREF_IN", provider.get("default_lp", 90), provider.get("deny_default", false), _pref_asp, provider.get("pref_lp", 150)) }}
+{{ peering_in("RPL_" ~ (provider.name | upper) ~ "_PNI_IN_V6", "V6", "CM_PRIVATE_PEERING", "PS_DEPREF_V6", "ASP_PRIVATE_PEERING_DEPREF_IN", provider.get("default_lp", 90), provider.get("deny_default", false), _pref_asp, provider.get("pref_lp", 150)) }}
+{% if provider.get("outbound_communities") %}
+{{ peering_out("RPL_" ~ (provider.name | upper) ~ "_PNI_OUT_V4", "CM_PRIVATE_PEERING_DROP_OUT", _cm_nailup_name, "CM_" ~ (provider.name | upper) ~ "_OUTBOUND") }}
+{{ peering_out("RPL_" ~ (provider.name | upper) ~ "_PNI_OUT_V6", "CM_PRIVATE_PEERING_DROP_OUT", _cm_nailup_name, "CM_" ~ (provider.name | upper) ~ "_OUTBOUND") }}
+{% endif %}
+{% endfor %}
+!
+!

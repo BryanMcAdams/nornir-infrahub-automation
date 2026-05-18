@@ -1,0 +1,23 @@
+{# Multicast RPs and Route-Maps for each site's RP #}
+{% for rp in host.get("rendezvous_points", "") %}
+ip pim rp-address {{ rp.rp }} route-map RM_MCAST_{{ rp.site }}
+{% endfor %}
+!
+{% for rp in host.get("rendezvous_points", "") %}
+{% for group in rp.groups %}
+route-map RM_MCAST_{{ rp.site }} permit {{ 10 + loop.index0 * 10 }}
+  match ip multicast group {{ group }}
+!
+{% endfor %}
+{% endfor %}
+!
+{# Multicast RP for local fabric #}
+ip pim rp-address {{ host.get("local_mcast_rp", "")}} route-map RM_MCAST_LOCAL
+!
+route-map RM_MCAST_LOCAL permit 10
+  match ip multicast group 239.252.252.0/22
+!
+{% for interface in host.data.underlay_loopbacks if interface.name | upper == "LOOPBACK0" %}
+ptp source {{ interface.ipv4 | ip }}
+{% endfor %}
+ptp domain 127

@@ -1,0 +1,66 @@
+{#prefix-set SUBSCRIBER
+  10.249.0.0/16 ge 32
+end-set
+!
+route-policy CONNECTED
+  if destination in SUBSCRIBER then
+    drop
+  else
+    pass
+  endif
+end-policy#}
+!
+router isis BACKBONE
+{% if host.data.bgp_rr %}
+ set-overload-bit level 2
+{% else %}
+ set-overload-bit on-startup 300
+{% endif %}
+ is-type level-2-only
+{% set octets = host.data.underlay_loopback.loopback0.split('.') %}
+{% set combined = (octets[2] ~ octets[3])|int %}
+ net 49.0001.0010.0249.{{ '%04d' % combined }}.00
+ nsf ietf
+ log adjacency changes
+ lsp-gen-interval maximum-wait 10000 initial-wait 20 secondary-wait 200 level 2
+ lsp-refresh-interval 65000
+ max-lsp-lifetime 65535
+ lsp-password keychain IGP-KEY level 2
+ address-family ipv4 unicast
+  {# redistribute connected route-policy CONNECTED #}
+  metric-style wide
+  metric 100 level 2
+  ispf level 2
+  spf-interval maximum-wait 2000 initial-wait 50 secondary-wait 200
+  router-id Loopback0
+ !
+ address-family ipv6 unicast
+  metric-style wide
+  ispf level 2
+  spf-interval maximum-wait 2000 initial-wait 50 secondary-wait 200
+ !
+ interface Loopback0
+  passive
+  address-family ipv4 unicast
+  address-family ipv6 unicast
+ !
+{% for interface in host.data.network_interfaces %}
+ interface {{ interface.name }}
+  circuit-type level-2-only
+  point-to-point
+{% if host.get("Auth", "") %}
+  hello-password keychain IGP-KEY
+{% endif %}
+ !
+  address-family ipv4 unicast
+   metric {{ interface.igp_metric }} level 2
+   fast-reroute per-prefix
+   fast-reroute per-prefix ti-lfa level 2
+   fast-reroute per-prefix tiebreaker node-protecting index 100
+  !
+  address-family ipv6 unicast
+   metric {{ interface.igp_metric }} level 2
+ !
+{% endfor %}
+!
+!

@@ -1,0 +1,45 @@
+{% set role_data = device.role.role_data if device.role else {} %}
+{% set tunnel_source = role_data.get("tunnel_source", "Loopback0") %}
+{% set tunnels = device.logical_interfaces | selectattr("interface_type", "equalto", "tunnel") | list %}
+{% for tun in tunnels %}
+{% set tun_data = tun.interface_data or {} %}
+{% set nhrp_id = tun_data.get("nhrp_network_id", loop.index) %}
+{% set vtemplate_id = tun_data.get("virtual_template_id", loop.index) %}
+{% set unnumbered = tun_data.get("unnumbered_interface", "Loopback" ~ (loop.index * 10)) %}
+interface {{ tun.name }}
+{% if tun.description %}
+    description {{ tun.description }}
+{% endif %}
+    ip unnumbered {{ unnumbered }}
+    ip mtu 1400
+    ip nhrp network-id {{ nhrp_id }}
+    ip nhrp shortcut virtual-template {{ vtemplate_id }}
+    ip tcp adjust-mss 1360
+    mpls nhrp
+    mpls bgp forwarding
+    tunnel source {{ tunnel_source }}
+{% if tun_data.get("tunnel_destination") %}
+    tunnel destination {{ tun_data.tunnel_destination }}
+{% endif %}
+    tunnel path-mtu-discovery
+{% if tun_data.get("tunnel_vrf") %}
+    tunnel vrf {{ tun_data.tunnel_vrf }}
+{% endif %}
+    tunnel protection ipsec profile {{ tun_data.get("ipsec_profile", "default") }}
+!
+interface Virtual-Template{{ vtemplate_id }} type tunnel
+    ip unnumbered {{ unnumbered }}
+    ip nhrp network-id {{ nhrp_id }}
+    ip nhrp shortcut virtual-template {{ vtemplate_id }}
+    ip mtu 1400
+    ip tcp adjust-mss 1360
+    tunnel path-mtu-discovery
+    mpls nhrp
+    mpls bgp forwarding
+    tunnel source {{ tunnel_source }}
+{% if tun_data.get("tunnel_vrf") %}
+    tunnel vrf {{ tun_data.tunnel_vrf }}
+{% endif %}
+    tunnel protection ipsec profile {{ tun_data.get("ipsec_profile", "default") }}
+!
+{% endfor %}

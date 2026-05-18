@@ -1,0 +1,26 @@
+{# Multicast RPs and Route-Maps for each site's RP #}
+{% for rp in host.get("rendezvous_points", "") %}
+!
+ip access-list standard ACL_MCAST_{{ rp.site }}
+{% for group in rp.groups %}
+  {{ 10 + loop.index0 * 10 }} permit {{ group }}
+{% endfor %}
+{% endfor %}
+!
+router multicast
+    ipv4
+        routing
+!
+router pim sparse-mode
+    ipv4
+{% for rp in host.get("rendezvous_points", "") %}
+        rp address {{ rp.rp }} access-list ACL_MCAST_{{ rp.site }}
+{% endfor %}
+
+{# PTP Configuration #}
+{% for interface in host.data.underlay_loopbacks if interface.name | upper == "LOOPBACK0" %}
+ptp source ip {{ interface.ipv4 | ip }}
+{% endfor %}
+ptp domain 127
+ptp mode boundary
+ptp ttl 2

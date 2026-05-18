@@ -1,0 +1,87 @@
+!
+route-policy pass-all
+  pass
+end-policy
+!
+route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+  set path-selection all advertise
+end-policy
+!
+!
+router bgp {{host.get("asn", "")}}
+ nsr
+ bgp router-id {{ host.underlay_loopback.loopback0 }}
+ {# bgp update-delay 1  Verify if needed #}
+ bgp cluster-id {{ host.data.bgp_cluster_id }}
+ bgp graceful-restart restart-time 120
+ bgp graceful-restart stalepath-time 360
+ bgp graceful-restart
+ bfd minimum-interval 6500
+ bfd multiplier 7
+ !
+ address-family ipv4 mvpn
+ !
+ address-family vpnv4 unicast
+  additional-paths receive
+  additional-paths send
+  additional-paths selection route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+  retain route-target all
+ !
+ address-family vpnv6 unicast
+  additional-paths receive
+  additional-paths send
+  additional-paths selection route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+  retain route-target all
+ !
+ address-family ipv4 rt-filter
+ !
+ address-family l2vpn evpn
+ !
+ neighbor-group RR_PEERS
+  remote-as {{host.get("asn", "")}}
+  bfd fast-detect
+  update-source Loopback0
+  !
+  address-family vpnv4 unicast
+   route-reflector-client
+  !
+  address-family vpnv6 unicast
+   route-reflector-client
+  !
+  address-family l2vpn evpn
+   route-reflector-client
+  !
+  address-family ipv4 mvpn
+   route-reflector-client
+  !
+ neighbor-group RR_CLIENTS
+  remote-as {{host.get("asn", "")}}
+  bfd fast-detect
+  update-source Loopback0
+  !
+  address-family ipv4 mvpn
+   route-reflector-client
+  !
+  address-family vpnv4 unicast
+   route-reflector-client
+  !
+  address-family vpnv6 unicast
+   route-reflector-client
+  !
+  address-family l2vpn evpn
+   route-reflector-client
+  !
+ !
+{% for host in host.data.route_reflector_clients %}
+  neighbor {{ host.ip }}
+    use neighbor-group RR_CLIENTS
+    description {{ host.descr | upper }}
+  !
+{% endfor %}
+{% for host in host.data.route_reflector_peers %}
+  neighbor {{ host.ip }}
+    use neighbor-group RR_PEERS
+    description {{ host.descr | upper }}
+  !
+{% endfor %}
+!

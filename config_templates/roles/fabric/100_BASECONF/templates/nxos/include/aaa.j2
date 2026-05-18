@@ -1,0 +1,15 @@
+tacacs-server timeout 30
+tacacs-server host 10.167.40.50 key 7 REDACTED
+tacacs-server host 10.166.40.50 key 7 REDACTED
+!
+aaa group server tacacs+ CLEARPASS
+    server 10.167.40.50
+    server 10.166.40.50
+!
+aaa authentication login default group CLEARPASS local
+aaa authentication login console group CLEARPASS local
+aaa authorization config-commands default group CLEARPASS local
+aaa authorization commands default group CLEARPASS local
+aaa authorization config-commands console group CLEARPASS local
+aaa authorization commands console group CLEARPASS local
+aaa accounting default group CLEARPASS

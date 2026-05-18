@@ -1,0 +1,12 @@
+{# Loopback Interfaces - Edge Router ID + any additional loopbacks #}
+{% for lif in device.logical_interfaces if lif.interface_type == "loopback" %}
+interface {{ lif.name }}
+ description {{ lif.description }}
+ ipv4 address {{ lif.ipv4_address }}
+{% if lif.ipv6_address %}
+ ipv6 enable
+ ipv6 address {{ lif.ipv6_address }}
+{% endif %}
+!
+{% endfor %}
+!

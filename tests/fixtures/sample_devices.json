@@ -1,0 +1,110 @@
+{
+  "NetworkDevice": {
+    "edges": [
+      {
+        "node": {
+          "id": "device-001",
+          "name": {"value": "edge01.sfo1"},
+          "hostname": {"value": "172.20.7.4"},
+          "status": {"value": "active"},
+          "management_gateway": {"value": "172.20.7.1"},
+          "management_address": null,
+          "site": {
+            "node": {
+              "id": "site-sfo1",
+              "name": {"value": "SFO1"},
+              "pop_code": {"value": "3001"},
+              "flexvpn_asn": null,
+              "anycast_v4": {"value": "198.51.100.0/24"},
+              "anycast_v6": {"value": "2001:db8:edge::/48"},
+              "dns_server_primary": {"value": "10.102.120.12"},
+              "dns_server_secondary": null,
+              "sflow_sample_rate": {"value": 10000},
+              "sflow_polling_interval": {"value": 10},
+              "sflow_collector_ip": {"value": "198.51.100.251"},
+              "sflow_collector_port": {"value": 6343},
+              "prefixes": {
+                "edges": [
+                  {"node": {"prefix": {"value": "198.51.100.0/24"}, "role": {"value": "nailup"}, "name": {"value": "SFO1-NAILUP-V4"}}},
+                  {"node": {"prefix": {"value": "2001:db8:edge::/48"}, "role": {"value": "nailup"}, "name": {"value": "SFO1-NAILUP-V6"}}},
+                  {"node": {"prefix": {"value": "172.20.4.0/22"}, "role": {"value": "server"}, "name": {"value": "SFO1-SERVER-V4"}}},
+                  {"node": {"prefix": {"value": "2001:db8:edge:srv::/64"}, "role": {"value": "server"}, "name": {"value": "SFO1-SERVER-V6"}}}
+                ]
+              }
+            }
+          },
+          "platform": {
+            "node": {
+              "name": {"value": "iosxr"}
+            }
+          },
+          "model": {
+            "node": {
+              "name": {"value": "NCS-55A2-MOD-SE-S"},
+              "model_number": null
+            }
+          },
+          "network_type": {
+            "node": {
+              "name": {"value": "edge"},
+              "asn": {"value": 65300},
+              "dns_domain": {"value": "net.meridian.example.com"},
+              "ntp_server_primary": {"value": "10.102.120.32"},
+              "ntp_server_secondary": {"value": "10.102.120.37"},
+              "tacacs_key": {"value": "PLACEHOLDER_TACACS_KEY"},
+              "tacacs_server_primary": {"value": "10.102.128.50"},
+              "tacacs_server_secondary": null,
+              "snmp_server": {"value": "10.102.120.26"},
+              "snmp_contact": {"value": "netops@meridian-networks.example.com"},
+              "logging_server": {"value": "10.102.2.29"},
+              "logging_port": {"value": 5514},
+              "grpc_port": {"value": 57400},
+              "server_peer_asns": {"value": "65000"},
+              "kentik_peer_v4": {"value": "198.51.100.223/32"},
+              "kentik_peer_v6": {"value": "2001:db8:monitor::1/128"},
+              "kentik_bgp_password": {"value": "monitoring_password_placeholder"}
+            }
+          },
+          "role": {
+            "node": {
+              "name": {"value": "edge"},
+              "sflow": {"value": true},
+              "role_data": null
+            }
+          },
+          "physical_interfaces": {
+            "edges": [
+              {"node": {"name": {"value": "MgmtEth0/RP0/CPU0/0"}, "description": {"value": "MANAGEMENT"}, "enabled": {"value": true}, "optic_type": null, "breakout_mode": null, "bandwidth": null, "lldp_disable": {"value": false}, "ipv4_address": null, "ipv6_address": null, "peer_name": {"value": "oob-sw01.sfo1"}, "remote_interface": {"value": "Eth1"}, "interface_data": null, "logical_interface": null}},
+              {"node": {"name": {"value": "HundredGigE0/0/0/0"}, "description": {"value": ""}, "enabled": {"value": true}, "optic_type": null, "breakout_mode": null, "bandwidth": null, "lldp_disable": {"value": false}, "ipv4_address": null, "ipv6_address": null, "peer_name": {"value": "CACHE01.SFO1"}, "remote_interface": {"value": "P-3/1"}, "interface_data": null, "logical_interface": null}},
+              {"node": {"name": {"value": "HundredGigE0/0/0/1"}, "description": {"value": ""}, "enabled": {"value": true}, "optic_type": null, "breakout_mode": null, "bandwidth": null, "lldp_disable": {"value": false}, "ipv4_address": null, "ipv6_address": null, "peer_name": {"value": "CACHE02.SFO1"}, "remote_interface": {"value": "P-3/1"}, "interface_data": null, "logical_interface": null}},
+              {"node": {"name": {"value": "HundredGigE0/0/0/93"}, "description": {"value": ""}, "enabled": {"value": true}, "optic_type": null, "breakout_mode": null, "bandwidth": null, "lldp_disable": {"value": false}, "ipv4_address": null, "ipv6_address": null, "peer_name": {"value": "edge02.sfo1"}, "remote_interface": {"value": "HundredGigE0/0/0/93"}, "interface_data": null, "logical_interface": {"node": {"name": {"value": "Bundle-Ether1"}}}}},
+              {"node": {"name": {"value": "HundredGigE0/0/0/88"}, "description": {"value": ""}, "enabled": {"value": true}, "optic_type": null, "breakout_mode": null, "bandwidth": null, "lldp_disable": {"value": true}, "ipv4_address": null, "ipv6_address": null, "peer_name": {"value": "Cogent"}, "remote_interface": null, "interface_data": null, "logical_interface": {"node": {"name": {"value": "Bundle-Ether10"}}}}}
+            ]
+          },
+          "logical_interfaces": {
+            "edges": [
+              {"node": {"id": "li-001", "name": {"value": "Loopback0"}, "description": {"value": "MGMT_LOOPBACK"}, "enabled": {"value": true}, "interface_type": {"value": "loopback"}, "role": {"value": ""}, "ipv4_address": {"value": "198.51.100.1/32"}, "ipv6_address": {"value": "2001:db8:edge:4::1/128"}, "igp_metric": null, "circuit_id": null, "vlan_id": null, "bfd": {"value": false}, "interface_data": null, "provider": null, "remote_device": null, "physical_interfaces": {"edges": []}}},
+              {"node": {"id": "li-002", "name": {"value": "Bundle-Ether1"}, "description": {"value": "ECR PEER LINK"}, "enabled": {"value": true}, "interface_type": {"value": "bundle"}, "role": {"value": "internal"}, "ipv4_address": {"value": "172.20.6.202/31"}, "ipv6_address": null, "igp_metric": {"value": 10}, "circuit_id": null, "vlan_id": null, "bfd": {"value": true}, "interface_data": null, "provider": null, "remote_device": {"node": {"name": {"value": "edge02.sfo1"}}}, "physical_interfaces": {"edges": [{"node": {"name": {"value": "HundredGigE0/0/0/93"}, "enabled": {"value": true}, "bandwidth": null, "lldp_disable": {"value": false}, "peer_name": {"value": "edge02.sfo1"}, "remote_interface": {"value": "HundredGigE0/0/0/93"}}}]}}},
+              {"node": {"id": "li-003", "name": {"value": "Bundle-Ether10"}, "description": {"value": "IP TRANSIT - COGENT"}, "enabled": {"value": true}, "interface_type": {"value": "bundle"}, "role": {"value": "peering_ipt"}, "ipv4_address": {"value": "192.0.2.1/31"}, "ipv6_address": {"value": "2001:db8:peer:1::1/126"}, "igp_metric": null, "circuit_id": {"value": "COG-SFO-001"}, "vlan_id": null, "bfd": {"value": false}, "interface_data": null, "provider": {"node": {"name": {"value": "Cogent"}, "asn": {"value": 174}}}, "remote_device": null, "physical_interfaces": {"edges": [{"node": {"name": {"value": "HundredGigE0/0/0/88"}, "enabled": {"value": true}, "bandwidth": null, "lldp_disable": {"value": true}, "peer_name": {"value": "Cogent"}, "remote_interface": null}}]}}}
+            ]
+          },
+          "bgp_neighbors": {
+            "edges": [
+              {"node": {"id": "bgp-001", "name": {"value": "Cogent-Transit"}, "enabled": {"value": true}, "neighbor_address_v4": {"value": "192.0.2.0"}, "neighbor_address_v6": {"value": "2001:db8:peer:1::2"}, "remote_asn": {"value": 174}, "session_type": {"value": "ip_transit"}, "filter_routes": {"value": false}, "maintenance": {"value": false}, "max_prefix_v4": {"value": 950000}, "max_prefix_v6": {"value": 200000}, "orphan_peering": {"value": false}, "no_enforce_first_as": {"value": false}, "bgp_data": null, "bgp_password": null, "provider": {"node": {"name": {"value": "Cogent"}, "asn": {"value": 174}}}, "logical_interface": {"node": {"name": {"value": "Bundle-Ether10"}}}}}
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "NetworkASNPreference": {
+    "edges": [
+      {"node": {"id": "asn-pref-001", "name": {"value": "Cogent-FullRoutes"}, "enabled": {"value": true}, "asn_regex": {"value": ".*"}, "peer_type": {"value": "ip_transit"}, "preference": {"value": "accept"}, "notes": {"value": "Accept full routes from Cogent"}, "provider": {"node": {"name": {"value": "Cogent"}}}, "device": {"node": {"id": "device-001"}}}}
+    ]
+  },
+  "NetworkPrefixPreference": {
+    "edges": [
+      {"node": {"id": "pfx-pref-001", "name": {"value": "Block-Bogons"}, "enabled": {"value": true}, "policy_action": {"value": "deny"}, "ipv4_cidr": {"value": "10.0.0.0/8"}, "ipv6_cidr": null, "notes": {"value": "Deny RFC1918"}, "provider": null, "device": {"node": {"id": "device-001"}}}}
+    ]
+  }
+}

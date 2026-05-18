@@ -1,0 +1,21 @@
+{% include "include/base.j2" %}
+!
+{% include "include/aaa.j2" %}
+!
+{% include "include/management.j2" %}
+!
+{% include "include/snmp.j2" %}
+!
+{% include "include/ca_trustpoint.j2" %}
+!
+{% if host.get("netflow", "") %}
+{% include "include/netflow.j2" %}
+{% endif %}
+!
+{% if host.get("telemetry_enable", "") %}
+{% include "include/telemetry.j2" %}
+{% endif %}
+!
+{% if host.get("Auth", "") %}
+{% include "include/authenticationkey.j2" %}
+{% endif %}

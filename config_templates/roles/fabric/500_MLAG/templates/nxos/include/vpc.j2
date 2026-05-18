@@ -1,0 +1,16 @@
+vpc domain 100
+  peer-switch
+  role priority 100
+  peer-keepalive destination {{ host.data.partner_ka }} source {{ host.data.management_v4 | ip }}
+  delay restore 60
+  peer-gateway
+  layer3 peer-router
+  ipv6 nd synchronize
+  ip arp synchronize
+!
+interface port-channel1
+  description PEERLINK
+  switchport
+  switchport mode trunk
+  spanning-tree port type network
+  vpc peer-link

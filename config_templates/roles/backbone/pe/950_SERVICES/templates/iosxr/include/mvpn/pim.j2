@@ -1,0 +1,43 @@
+route-policy RPL_MLDP_PARTITIONED_P2MP
+  set core-tree mldp-partitioned-p2mp
+end-policy
+!
+{# Multicast ACLs for each RP #}
+{% for rp in host.get("rendezvous_points", "") %}
+ipv4 access-list ACL_MCAST_{{ rp.site }}
+{% for group in rp.groups %}
+   {{ 10 + loop.index0 * 10 }} permit ipv4 any {{ group }} 
+{% endfor %}
+{% endfor %}
+!
+router pim
+{%for vrf in host.data.services.mvpn%}
+ address-family ipv4
+{% for interface in host.data.multicast.interfaces %}
+  interface {{ interface.name }}
+   enable
+  !
+{% endfor %}
+ vrf {{ vrf.name }}
+  address-family ipv4
+   rpf topology route-policy RPL_MLDP_PARTITIONED_P2MP
+   mdt c-multicast-routing bgp
+   {% for rp in host.get("rendezvous_points", "") %}
+   rp-address {{ rp.rp}} ACL_MCAST_{{ rp.site }}
+   {% endfor %}
+   !
+{%if vrf.interfaces.pim%}
+{%for interface in vrf.interfaces.pim%}
+   interface {{ interface.name }}
+    enable
+   !
+{%endfor%}
+{% if host.get("msdp", "") == true %}
+   interface Loopback15
+    enable
+{%endif%}
+{%endif%}
+{%endfor%}
+!
+
+

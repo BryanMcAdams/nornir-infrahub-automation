@@ -1,0 +1,5 @@
+{% if host.data.role == "routeserver" %}
+{% include "include/bgp_rs.j2" %}
+{% else %}
+{% include "include/bgp.j2" %}
+{% endif %}

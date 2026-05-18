@@ -1,0 +1,6 @@
+!
+{% for breakout in host.data.breakout if breakout.enable %}
+hw-module location {{ breakout.location }} bay {{ breakout.bay }} port {{ breakout.port }} breakout {{ breakout.mode }}
+{% endfor %}
+!
+!

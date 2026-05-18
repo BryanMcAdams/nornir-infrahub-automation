@@ -1,0 +1,17 @@
+{#aaa group server tacacs+ on ClearPass#}
+tacacs source-interface MgmtEth0/RP0/CPU0/0 vrf MGMT
+!
+aaa group server tacacs+ CLEARPASS
+ vrf MGMT
+{% for server in host.get("tacacs_servers", "") %}
+ server-private {{ server }} port 49
+  key 7 {{ host.get("tacacs_key", "")}}
+{% endfor %}
+!
+aaa authorization exec default group CLEARPASS none
+aaa authorization commands default group CLEARPASS none
+aaa authentication login default group CLEARPASS local
+!
+
+
+

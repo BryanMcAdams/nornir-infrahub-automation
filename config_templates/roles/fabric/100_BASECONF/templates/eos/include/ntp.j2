@@ -1,0 +1,3 @@
+{% for server in host.get("ntp_servers", "") %}
+ntp server vrf management {{ server }}
+{% endfor %}

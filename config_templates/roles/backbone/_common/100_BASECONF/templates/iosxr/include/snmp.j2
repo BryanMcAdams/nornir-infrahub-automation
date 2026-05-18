@@ -1,0 +1,78 @@
+{#smnpv3#}
+snmp-server host {{ host.get("snmp_server") }} traps version 3 auth PRTG
+snmp-server vrf MGMT host {{ host.get("cwdg") }} traps version 3 auth PRTG udp-port {{ host.get("cwdg_snmp_trap_port") }} 
+snmp-server user PRTG PRTG v3 auth sha encrypted 046C2B0A1B0C1C5B1A4A priv aes 128 encrypted 013F0F45570226212C637B3A1C ipv4 ACL_MGMT_ACCESS
+snmp-server view EVERYTHING iso included
+snmp-server group PRTG v3 priv read EVERYTHING ipv4 ACL_MGMT_ACCESS
+!
+snmp-server ifindex persist
+snmp-server trap link ietf
+snmp-server traps bfd
+snmp-server traps copy-complete
+snmp-server traps snmp linkup
+snmp-server traps snmp linkdown
+snmp-server traps snmp coldstart
+snmp-server traps snmp warmstart
+snmp-server traps snmp authentication
+snmp-server traps config
+snmp-server traps entity
+snmp-server traps selective-vrf-download role-change
+snmp-server traps syslog
+snmp-server traps system
+snmp-server traps addrpool low
+snmp-server traps addrpool high
+snmp-server traps cisco-entity-ext
+snmp-server ifmib stats cache
+snmp-server queue-length 1000
+snmp-server traps rf
+snmp-server traps bgp cbgp2
+snmp-server traps bgp
+snmp-server traps ethernet cfm
+snmp-server traps ntp
+snmp-server traps ethernet oam events
+snmp-server traps otn
+snmp-server traps pim neighbor-change
+snmp-server traps pim invalid-message-received
+snmp-server traps pim rp-mapping-change
+snmp-server traps pim interface-state-change
+snmp-server traps pki
+snmp-server traps ipsla
+snmp-server traps msdp peer-state-change
+snmp-server traps snmp
+snmp-server traps flash removal
+snmp-server traps flash insertion
+snmp-server traps power
+snmp-server traps mpls traffic-eng up
+snmp-server traps mpls traffic-eng down
+snmp-server traps mpls traffic-eng cisco
+snmp-server traps mpls traffic-eng reroute
+snmp-server traps mpls traffic-eng reoptimize
+snmp-server traps mpls frr all
+snmp-server traps mpls frr protected
+snmp-server traps mpls frr unprotected
+snmp-server traps isis all
+snmp-server traps mpls ldp up
+snmp-server traps mpls ldp down
+snmp-server traps mpls ldp threshold
+snmp-server traps sensor
+snmp-server traps mpls traffic-eng p2mp up
+snmp-server traps mpls traffic-eng p2mp down
+snmp-server traps l2vpn all
+snmp-server traps l2vpn vc-up
+snmp-server traps l2vpn vc-down
+snmp-server traps mpls l3vpn all
+snmp-server traps mpls l3vpn vrf-up
+snmp-server traps mpls l3vpn vrf-down
+snmp-server traps mpls l3vpn max-threshold-cleared
+snmp-server traps mpls l3vpn max-threshold-exceeded
+snmp-server traps mpls l3vpn mid-threshold-exceeded
+snmp-server traps mpls l3vpn max-threshold-reissue-notif-time 1
+snmp-server traps bridgemib
+snmp-server traps fru-ctrl
+snmp-server traps entity-state operstatus
+snmp-server traps entity-state switchover
+snmp-server traps entity-redundancy all
+snmp-server traps entity-redundancy status
+snmp-server traps entity-redundancy switchover
+!
+!

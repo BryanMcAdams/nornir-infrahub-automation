@@ -1,0 +1,515 @@
+{# Find Loopback0 for router-id and BGP networks #}
+{% set ns_bgp = namespace(lo0_ip="", lo0_ipv6="", lo0_ipv4_full="") %}
+{% for lif in device.logical_interfaces if lif.interface_type == "loopback" and lif.name | lower == "loopback0" %}
+{% set ns_bgp.lo0_ip = lif.ipv4_address | ip if lif.ipv4_address else "" %}
+{% set ns_bgp.lo0_ipv6 = lif.ipv6_address if lif.ipv6_address else "" %}
+{% set ns_bgp.lo0_ipv4_full = lif.ipv4_address if lif.ipv4_address else "" %}
+{% endfor %}
+{% set lo0_ip = ns_bgp.lo0_ip %}
+{% set lo0_ipv4_full = ns_bgp.lo0_ipv4_full %}
+{% set lo0_ipv6 = ns_bgp.lo0_ipv6 %}
+router bgp {{ host.get("asn", "") }}
+ nsr
+ bgp router-id {{ lo0_ip }}
+ bgp graceful-restart restart-time 120
+ bgp graceful-restart stalepath-time 360
+ bgp graceful-restart
+ bgp enforce-first-as disable
+ bgp bestpath med always
+ !
+ address-family ipv4 unicast
+  maximum-paths ebgp 96
+  additional-paths receive
+  additional-paths send
+  network {{ lo0_ipv4_full }} route-policy RPL_NAIL_UP
+{% if host.get("nailup_v4", "") %}
+  network {{ host.get("nailup_v4", "") }} route-policy RPL_NAIL_UP
+{% endif %}
+{% for network in host.get("bgp_networks_v4", []) %}
+  network {{ network }} route-policy RPL_NAIL_UP
+{% endfor %}
+{% if host.get("anycast_v4", "") %}
+  aggregate-address {{ host.get("anycast_v4", "") }} summary-only route-policy RPL_NAIL_UP
+{% endif %}
+ !
+ address-family ipv6 unicast
+  maximum-paths ebgp 96
+  additional-paths receive
+  additional-paths send
+{% if lo0_ipv6 %}
+  network {{ lo0_ipv6 }} route-policy RPL_NAIL_UP
+{% endif %}
+{% if host.get("nailup_v6", "") %}
+  network {{ host.get("nailup_v6", "") }} route-policy RPL_NAIL_UP
+{% endif %}
+{% for network in host.get("bgp_networks_v6", []) %}
+  network {{ network }} route-policy RPL_NAIL_UP
+{% endfor %}
+{% if host.get("anycast_v6", "") %}
+  aggregate-address {{ host.get("anycast_v6", "") }} summary-only route-policy RPL_NAIL_UP
+{% endif %}
+ !
+ !
+{# ==================== EDGE iBGP Neighbor-Group =============== #}
+ neighbor-group NG_EDGE_V4
+  remote-as {{ host.get("asn", "") }}
+  update-source Loopback0
+  description EDGE iBGP
+  address-family ipv4 unicast
+   route-policy RPL_EDGE_IN_V4 in
+   route-policy RPL_EDGE_OUT_V4 out
+   send-community-ebgp
+   additional-paths receive
+   additional-paths send backup
+  !
+ !
+ neighbor-group NG_EDGE_V6
+  remote-as {{ host.get("asn", "") }}
+  update-source Loopback0
+  description EDGE iBGP
+  address-family ipv6 unicast
+   route-policy RPL_EDGE_IN_V6 in
+   route-policy RPL_EDGE_OUT_V6 out
+   send-community-ebgp
+   additional-paths receive
+   additional-paths send backup
+  !
+ !
+{# ==================== IP Transit Neighbor-Group ============= #}
+ neighbor-group NG_IP_TRANSIT_V4
+  remove-private-AS
+  address-family ipv4 unicast
+   send-community-ebgp
+  !
+ !
+ neighbor-group NG_IP_TRANSIT_V6
+  remove-private-AS
+  address-family ipv6 unicast
+   send-community-ebgp
+  !
+ !
+{# ==================== Route Server Neighbor-Group =========== #}
+ neighbor-group NG_ROUTE_SERVER_V4
+  remote-as {{ host.get("asn", "") }}
+  update-source Loopback0
+  description Route Server
+  address-family ipv4 unicast
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_ROUTE_SERVER_OUT out
+   send-community-ebgp
+   maximum-prefix 100
+  !
+ !
+ neighbor-group NG_ROUTE_SERVER_V6
+  remote-as {{ host.get("asn", "") }}
+  update-source Loopback0
+  description Route Server
+  address-family ipv6 unicast
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_ROUTE_SERVER_OUT out
+   send-community-ebgp
+   maximum-prefix 100
+  !
+ !
+{# ==================== Server Neighbor-Group ================= #}
+ neighbor-group NG_SERVERS_V4
+  description Server peering
+  bfd fast-detect
+  bfd minimum-interval 300
+  bfd multiplier 3
+  address-family ipv4 unicast
+   route-policy RPL_SERVERS_IN_V4 in
+   route-policy RPL_SERVERS_OUT_V4 out
+   default-originate
+   send-community-ebgp
+   maximum-prefix 12000
+  !
+ !
+ neighbor-group NG_SERVERS_V6
+  description Server peering
+  bfd fast-detect
+  bfd minimum-interval 300
+  bfd multiplier 3
+  address-family ipv6 unicast
+   route-policy RPL_SERVERS_IN_V6 in
+   route-policy RPL_SERVERS_OUT_V6 out
+   default-originate
+   send-community-ebgp
+   maximum-prefix 12000
+  !
+ !
+{# ==================== Private Peering Neighbor-Group ========= #}
+ neighbor-group NG_PRIVATE_PEERING_V4
+  remove-private-AS
+  idle-restart-timer 300
+  address-family ipv4 unicast
+   route-policy RPL_PRIVATE_PEERING_IN_V4 in
+   route-policy RPL_PRIVATE_PEERING_OUT_V4 out
+   send-community-ebgp
+   maximum-prefix 50000
+   soft-reconfiguration inbound always
+  !
+ !
+ neighbor-group NG_PRIVATE_PEERING_V6
+  remove-private-AS
+  idle-restart-timer 300
+  address-family ipv6 unicast
+   route-policy RPL_PRIVATE_PEERING_IN_V6 in
+   route-policy RPL_PRIVATE_PEERING_OUT_V6 out
+   send-community-ebgp
+   maximum-prefix 5000
+   soft-reconfiguration inbound always
+  !
+ !
+{# ==================== Private Peering Orphan Neighbor-Group == #}
+ neighbor-group NG_PRIVATE_PEERING_ORPHAN_V4
+  remove-private-AS
+  idle-restart-timer 300
+  address-family ipv4 unicast
+   route-policy RPL_PRIVATE_PEERING_ORPHAN_IN_V4 in
+   route-policy RPL_PRIVATE_PEERING_OUT_V4 out
+   send-community-ebgp
+   maximum-prefix 50000
+   soft-reconfiguration inbound always
+  !
+ !
+ neighbor-group NG_PRIVATE_PEERING_ORPHAN_V6
+  remove-private-AS
+  idle-restart-timer 300
+  address-family ipv6 unicast
+   route-policy RPL_PRIVATE_PEERING_ORPHAN_IN_V6 in
+   route-policy RPL_PRIVATE_PEERING_OUT_V6 out
+   send-community-ebgp
+   maximum-prefix 5000
+   soft-reconfiguration inbound always
+  !
+ !
+{# ==================== Public Peering Neighbor-Group ========== #}
+ neighbor-group NG_PUBLIC_PEERING_V4
+  remove-private-AS
+  idle-restart-timer 300
+  address-family ipv4 unicast
+   send-community-ebgp
+   maximum-prefix 1000
+   soft-reconfiguration inbound always
+  !
+ !
+ neighbor-group NG_PUBLIC_PEERING_V6
+  remove-private-AS
+  idle-restart-timer 300
+  address-family ipv6 unicast
+   send-community-ebgp
+   maximum-prefix 100
+   soft-reconfiguration inbound always
+  !
+ !
+!
+{# ============================================================ #}
+{# BGP Neighbor Definitions                                     #}
+{# ============================================================ #}
+!
+{# --- EDGE iBGP Peers --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "ibgp_peer" and nbr.neighbor_address_v4 %}
+ neighbor {{ nbr.neighbor_address_v4 | ip }}
+  use neighbor-group NG_EDGE_V4
+  description {{ nbr.provider.name if nbr.provider else nbr.name }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+ !
+{% endfor %}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "ibgp_peer" and nbr.neighbor_address_v6 %}
+ neighbor {{ nbr.neighbor_address_v6 | ip }}
+  use neighbor-group NG_EDGE_V6
+  description {{ nbr.provider.name if nbr.provider else nbr.name }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+ !
+{% endfor %}
+!
+{# --- IP Transit Peers (parameterized RPL) --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "ip_transit" and nbr.neighbor_address_v4 %}
+{% set n = (nbr.provider.name | upper | replace("-", "_") | replace(" ", "_")) if nbr.provider else "NONE" %}
+{% set nbr_desc = nbr.provider.name if nbr.provider else nbr.name %}
+{% set cm_nail = "CM_NAIL_UP_" ~ host.get("site", "") | upper %}
+ neighbor {{ nbr.neighbor_address_v4 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_IP_TRANSIT_V4
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.filter_routes %}
+  address-family ipv4 unicast
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+   soft-reconfiguration inbound always
+  !
+{% else %}
+  address-family ipv4 unicast
+   route-policy RPL_ISP_IN_V4(CM_{{ n }}_PEERING, PS_{{ n }}_DEPREF_V4, ASP_{{ n }}_DEPREF, ASP_{{ n }}_PREF) in
+   route-policy RPL_ISP_OUT_V4({{ host.get("asn", "") }}, CM_{{ n }}_DROP_OUT, CM_{{ n }}_PREPEND_OUT, {{ cm_nail }}, CM_{{ n }}_NULLROUTE, 4) out
+   soft-reconfiguration inbound always
+  !
+{% endif %}
+{% if nbr.bgp_data.get("password") %}
+  password encrypted {{ nbr.bgp_data.password }}
+{% endif %}
+ !
+{% if nbr.neighbor_address_v6 %}
+ neighbor {{ nbr.neighbor_address_v6 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_IP_TRANSIT_V6
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.filter_routes %}
+  address-family ipv6 unicast
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+   soft-reconfiguration inbound always
+  !
+{% else %}
+  address-family ipv6 unicast
+   route-policy RPL_ISP_IN_V6(CM_{{ n }}_PEERING, PS_{{ n }}_DEPREF_V6, ASP_{{ n }}_DEPREF, ASP_{{ n }}_PREF) in
+   route-policy RPL_ISP_OUT_V6({{ host.get("asn", "") }}, CM_{{ n }}_DROP_OUT, CM_{{ n }}_PREPEND_OUT, {{ cm_nail }}, CM_{{ n }}_NULLROUTE, 4) out
+   soft-reconfiguration inbound always
+  !
+{% endif %}
+{% if nbr.bgp_data.get("password") %}
+  password encrypted {{ nbr.bgp_data.password }}
+{% endif %}
+ !
+{% endif %}
+{% endfor %}
+!
+{# --- Private Peering (PNI) Peers --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "pni" and nbr.neighbor_address_v4 %}
+{% set nbr_desc = nbr.provider.name if nbr.provider else nbr.name %}
+ neighbor {{ nbr.neighbor_address_v4 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_PRIVATE_PEERING_V4
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.filter_routes or nbr.max_prefix_v4 %}
+  address-family ipv4 unicast
+{% if nbr.filter_routes %}
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+{% endif %}
+{% if nbr.max_prefix_v4 %}
+   maximum-prefix {{ nbr.max_prefix_v4 }}
+{% endif %}
+  !
+{% endif %}
+ !
+{% if nbr.neighbor_address_v6 %}
+ neighbor {{ nbr.neighbor_address_v6 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_PRIVATE_PEERING_V6
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.filter_routes or nbr.max_prefix_v6 %}
+  address-family ipv6 unicast
+{% if nbr.filter_routes %}
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+{% endif %}
+{% if nbr.max_prefix_v6 %}
+   maximum-prefix {{ nbr.max_prefix_v6 }}
+{% endif %}
+  !
+{% endif %}
+ !
+{% endif %}
+{% endfor %}
+!
+{# --- Private Peering Orphan Peers --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "pni_orphan" and nbr.neighbor_address_v4 %}
+{% set nbr_desc = nbr.provider.name if nbr.provider else nbr.name %}
+ neighbor {{ nbr.neighbor_address_v4 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_PRIVATE_PEERING_ORPHAN_V4
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.max_prefix_v4 %}
+  address-family ipv4 unicast
+   maximum-prefix {{ nbr.max_prefix_v4 }}
+  !
+{% endif %}
+ !
+{% if nbr.neighbor_address_v6 %}
+ neighbor {{ nbr.neighbor_address_v6 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_PRIVATE_PEERING_ORPHAN_V6
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.max_prefix_v6 %}
+  address-family ipv6 unicast
+   maximum-prefix {{ nbr.max_prefix_v6 }}
+  !
+{% endif %}
+ !
+{% endif %}
+{% endfor %}
+!
+{# --- Public Peering (IXP) Peers --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "ixp" and nbr.neighbor_address_v4 and nbr.bgp_data.get("ixp_name") %}
+{% set nbr_desc = nbr.provider.name if nbr.provider else nbr.name %}
+{% set ixp_tag = nbr.bgp_data.ixp_name | upper | replace(" ", "_") | replace("-", "_") | replace("\n", "") | replace("\r", "") | replace("!", "") %}
+ neighbor {{ nbr.neighbor_address_v4 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_PUBLIC_PEERING_V4
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.no_enforce_first_as %}
+  ebgp-enforce-first-as disable
+{% endif %}
+  address-family ipv4 unicast
+{% if nbr.filter_routes %}
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+{% else %}
+   route-policy RPL_{{ ixp_tag }}_IN_V4 in
+   route-policy RPL_{{ ixp_tag }}_OUT_V4 out
+{% endif %}
+{% if nbr.max_prefix_v4 %}
+   maximum-prefix {{ nbr.max_prefix_v4 }}
+{% endif %}
+   soft-reconfiguration inbound always
+  !
+ !
+{% if nbr.neighbor_address_v6 %}
+ neighbor {{ nbr.neighbor_address_v6 | ip }}
+  remote-as {{ nbr.remote_asn }}
+  use neighbor-group NG_PUBLIC_PEERING_V6
+  description {{ nbr_desc }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.no_enforce_first_as %}
+  ebgp-enforce-first-as disable
+{% endif %}
+  address-family ipv6 unicast
+{% if nbr.filter_routes %}
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+{% else %}
+   route-policy RPL_{{ ixp_tag }}_IN_V6 in
+   route-policy RPL_{{ ixp_tag }}_OUT_V6 out
+{% endif %}
+{% if nbr.max_prefix_v6 %}
+   maximum-prefix {{ nbr.max_prefix_v6 }}
+{% endif %}
+   soft-reconfiguration inbound always
+  !
+ !
+{% endif %}
+{% endfor %}
+!
+{# --- Route Server Peers --- #}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "route_server" and nbr.neighbor_address_v4 %}
+ neighbor {{ nbr.neighbor_address_v4 | ip }}
+  use neighbor-group NG_ROUTE_SERVER_V4
+  description {{ nbr.provider.name if nbr.provider else nbr.name }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.filter_routes %}
+  address-family ipv4 unicast
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+  !
+{% endif %}
+ !
+{% endfor %}
+{% for nbr in device.bgp_neighbors if nbr.session_type == "route_server" and nbr.neighbor_address_v6 %}
+ neighbor {{ nbr.neighbor_address_v6 | ip }}
+  use neighbor-group NG_ROUTE_SERVER_V6
+  description {{ nbr.provider.name if nbr.provider else nbr.name }}
+{% if not nbr.enabled %}
+  shutdown
+{% endif %}
+{% if nbr.filter_routes %}
+  address-family ipv6 unicast
+   route-policy RPL_DROP_ALL in
+   route-policy RPL_DROP_ALL out
+  !
+{% endif %}
+ !
+{% endfor %}
+!
+{# --- Kentik Peers --- #}
+{% if host.get("kentik", {}) %}
+ neighbor {{ host.get("kentik", {}).peer_v4 }}
+  remote-as {{ host.get("asn", "") }}
+  update-source Loopback0
+  description Kentik
+  address-family ipv4 unicast
+   route-policy RPL_KENTIK_IN_V4 in
+   route-policy RPL_KENTIK_OUT_V4 out
+  !
+{% if host.get("kentik", {}).get("password") %}
+  password encrypted {{ host.get("kentik", {}).password }}
+{% endif %}
+ !
+ neighbor {{ host.get("kentik", {}).peer_v6 }}
+  remote-as {{ host.get("asn", "") }}
+  update-source Loopback0
+  description Kentik
+  address-family ipv6 unicast
+   route-policy RPL_KENTIK_IN_V6 in
+   route-policy RPL_KENTIK_OUT_V6 out
+  !
+{% if host.get("kentik", {}).get("password") %}
+  password encrypted {{ host.get("kentik", {}).password }}
+{% endif %}
+ !
+{% endif %}
+!
+{# --- Dynamic Server Peers (BGP listen range) --- #}
+{% if host.get("server_listen_range_v4") %}
+{% for asn in host.get("server_peer_asns", []) %}
+ neighbor-range {{ host.get("server_listen_range_v4") }}
+  use neighbor-group NG_SERVERS_V4
+  accept-match-as {{ asn }}
+ !
+{% endfor %}
+{% endif %}
+{% if host.get("server_listen_range_v6") %}
+{% for asn in host.get("server_peer_asns", []) %}
+ neighbor-range {{ host.get("server_listen_range_v6") }}
+  use neighbor-group NG_SERVERS_V6
+  accept-match-as {{ asn }}
+ !
+{% endfor %}
+{% endif %}
+!
+{# --- Static Null Routes (nailup aggregates only) --- #}
+{% if host.get("nailup_v4", "") or host.get("nailup_v6", "") %}
+!
+router static
+{% if host.get("nailup_v4", "") %}
+ address-family ipv4 unicast
+  {{ host.get("nailup_v4", "") }} Null0
+ !
+{% endif %}
+{% if host.get("nailup_v6", "") %}
+ address-family ipv6 unicast
+  {{ host.get("nailup_v6", "") }} Null0
+ !
+{% endif %}
+{% endif %}
+!

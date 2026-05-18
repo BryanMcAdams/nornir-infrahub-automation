@@ -1,0 +1,96 @@
+{% set role_data = device.role.role_data if device.role else {} %}
+{% set local_asn = host.get("asn", "") %}
+{% set mgmt_loopback = device.logical_interfaces | selectattr("role", "equalto", "management") | selectattr("interface_type", "equalto", "loopback") | list | first | default(none) %}
+{% set vpn_loopback = device.logical_interfaces | selectattr("role", "equalto", "vpn_overlay") | selectattr("interface_type", "equalto", "loopback") | list | first | default(none) %}
+{% set hub_neighbors = device.bgp_neighbors | selectattr("session_type", "equalto", "hub") | list %}
+{% set internal_neighbors = device.bgp_neighbors | selectattr("session_type", "equalto", "ibgp_peer") | list %}
+{% set transit_neighbors = device.bgp_neighbors | selectattr("session_type", "equalto", "ip_transit") | list %}
+{% set primary_hub = role_data.get("primary_hub", "") %}
+router bgp {{ local_asn }}
+{% if mgmt_loopback %}
+    bgp router-id {{ mgmt_loopback.ipv4_address | ip }}
+{% endif %}
+    bgp asnotation dot
+    bgp log-neighbor-changes
+    bgp graceful-restart stalepath-time 120
+    bgp graceful-restart
+    bgp bestpath as-path multipath-relax
+    no bgp default ipv4-unicast
+{% if hub_neighbors %}
+    neighbor VPNPE peer-group
+    neighbor VPNPE remote-as {{ role_data.get("vpnpe_asn", hub_neighbors[0].remote_asn | default("")) }}
+    neighbor VPNPE description HUBs
+    neighbor VPNPE ebgp-multihop 2
+{% if hub_neighbors[0].bgp_data and hub_neighbors[0].bgp_data.get("password") %}
+    neighbor VPNPE password 7 {{ hub_neighbors[0].bgp_data.password }}
+{% endif %}
+    neighbor VPNPE timers 15 45
+{% for nbr in hub_neighbors %}
+    neighbor {{ nbr.neighbor_address_v4 }} peer-group VPNPE
+{% endfor %}
+{% endif %}
+    !
+    address-family ipv4
+        maximum-paths ibgp 2
+    exit-address-family
+    !
+{% if hub_neighbors %}
+    address-family vpnv4
+        neighbor VPNPE send-community both
+{% for nbr in hub_neighbors %}
+{% set nbr_data = nbr.bgp_data or {} %}
+{% set is_primary = nbr.name == primary_hub or nbr_data.get("hub_site") == primary_hub %}
+        neighbor {{ nbr.neighbor_address_v4 }} activate
+        neighbor {{ nbr.neighbor_address_v4 }} route-map {{ 'RM_VPN_PRI_V4_IN' if is_primary else 'RM_VPN_SEC_V4_IN' }} in
+{% endfor %}
+    exit-address-family
+    !
+{% endif %}
+    address-family ipv4 vrf GLOBAL-MGMT
+{% if mgmt_loopback %}
+        network {{ mgmt_loopback.ipv4_address | ip }} mask 255.255.255.255 route-map RM_NAIL_UP_V4
+{% endif %}
+{% if internal_neighbors %}
+        neighbor INTERNAL_V4 peer-group
+        neighbor INTERNAL_V4 remote-as {{ internal_neighbors[0].remote_asn or local_asn }}
+        neighbor INTERNAL_V4 description INTERNAL PEERINGS
+        neighbor INTERNAL_V4 send-community both
+        neighbor INTERNAL_V4 next-hop-self
+        neighbor INTERNAL_V4 default-originate
+        neighbor INTERNAL_V4 soft-reconfiguration inbound
+        neighbor INTERNAL_V4 route-map RM_INTERNAL_V4_IN in
+        neighbor INTERNAL_V4 route-map RM_INTERNAL_V4_OUT out
+{% for nbr in internal_neighbors %}
+        neighbor {{ nbr.neighbor_address_v4 }} peer-group INTERNAL_V4
+{% if nbr.name %}
+        neighbor {{ nbr.neighbor_address_v4 }} description {{ nbr.name | upper }}
+{% endif %}
+        neighbor {{ nbr.neighbor_address_v4 }} activate
+{% endfor %}
+{% endif %}
+        maximum-paths 2
+        maximum-paths ibgp 2
+    exit-address-family
+    !
+    address-family ipv4
+        bgp additional-paths select backup
+        bgp additional-paths install
+{% if vpn_loopback and transit_neighbors %}
+        network {{ vpn_loopback.ipv4_address | ip }} mask 255.255.255.255 route-map RM_PUBLIC_NAIL_UP_V4
+        neighbor ISP_V4 peer-group
+        neighbor ISP_V4 remote-as {{ transit_neighbors[0].remote_asn | default("") }}
+        neighbor ISP_V4 description TRANSIT
+        neighbor ISP_V4 send-community both
+        neighbor ISP_V4 soft-reconfiguration inbound
+        neighbor ISP_V4 route-map RM_ISP_V4_IN in
+        neighbor ISP_V4 route-map RM_ISP_V4_OUT out
+{% for nbr in transit_neighbors %}
+        neighbor {{ nbr.neighbor_address_v4 }} peer-group ISP_V4
+{% if nbr.name %}
+        neighbor {{ nbr.neighbor_address_v4 }} description {{ nbr.name | upper }}
+{% endif %}
+        neighbor {{ nbr.neighbor_address_v4 }} activate
+{% endfor %}
+{% endif %}
+        maximum-paths 2
+    exit-address-family

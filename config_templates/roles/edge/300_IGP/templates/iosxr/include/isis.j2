@@ -1,0 +1,77 @@
+{# IS-IS Underlay for Edge Internal Links (xb: edge-pair) #}
+!
+router isis EDGE
+ set-overload-bit on-startup 300
+ is-type level-2-only
+{% set ns_isis = namespace(lo0_ip="") %}
+{% for lif in device.logical_interfaces if lif.interface_type == "loopback" and lif.name | lower == "loopback0" %}
+{% set ns_isis.lo0_ip = lif.ipv4_address | ip %}
+{% endfor %}
+{% set octets = ns_isis.lo0_ip.split('.') %}
+{% set o2 = octets[2] | int %}
+{% set o3 = octets[3] | int %}
+{% set combined = o2 * 1000 + o3 %}
+ net 49.0002.{{ '%04d' % (octets[0] | int) }}.{{ '%04d' % (octets[1] | int) }}.{{ '%04d' % combined }}.00
+ nsf ietf
+ log adjacency changes
+ lsp-gen-interval maximum-wait 10000 initial-wait 20 secondary-wait 200 level 2
+ lsp-refresh-interval 65000
+ max-lsp-lifetime 65535
+ address-family ipv4 unicast
+  metric-style wide
+  metric 100 level 2
+  ispf level 2
+  spf-interval maximum-wait 2000 initial-wait 50 secondary-wait 200
+  router-id Loopback0
+ !
+ address-family ipv6 unicast
+  metric-style wide
+  ispf level 2
+  spf-interval maximum-wait 2000 initial-wait 50 secondary-wait 200
+ !
+ interface Loopback0
+  passive
+  address-family ipv4 unicast
+  address-family ipv6 unicast
+ !
+{% for lif in device.logical_interfaces if lif.role == "internal" %}
+{% if lif.interface_type == "bundle" %}
+{% set iface_name = lif.name %}
+{% elif lif.physical_interfaces %}
+{% set iface_name = lif.physical_interfaces[0].name or lif.name %}
+{% else %}
+{% set iface_name = lif.name %}
+{% endif %}
+ interface {{ iface_name }}
+  circuit-type level-2-only
+  point-to-point
+  address-family ipv4 unicast
+   metric {{ lif.igp_metric or 10 }} level 2
+   fast-reroute per-prefix
+   fast-reroute per-prefix ti-lfa level 2
+   fast-reroute per-prefix tiebreaker node-protecting index 100
+  !
+  address-family ipv6 unicast
+   metric {{ lif.igp_metric or 10 }} level 2
+  !
+ !
+{% endfor %}
+{# --- Peering interfaces as passive (IXP, PNI, Transit) --- #}
+{% for lif in device.logical_interfaces if lif.role in ["peering_ipt", "peering_pni", "peering_ppni", "peering_ixp"] %}
+{% if lif.interface_type == "bundle" or not lif.physical_interfaces %}
+{% set iface_name = lif.name %}
+{% else %}
+{% set iface_name = lif.physical_interfaces[0].name or lif.name %}
+{% endif %}
+{% if lif.vlan_id %}
+ interface {{ iface_name }}.{{ lif.vlan_id }}
+{% else %}
+ interface {{ iface_name }}
+{% endif %}
+  passive
+  address-family ipv4 unicast
+  address-family ipv6 unicast
+ !
+{% endfor %}
+!
+!

@@ -1,0 +1,19 @@
+router bgp {{ host.get('pods')[host.data.pod] }}
+{% for interface in host.data.underlay_loopbacks if interface.name | upper == "LOOPBACK0" %}
+  router-id {{ interface.ipv4 | ip }}
+{% endfor %}
+  address-family l2vpn evpn
+    advertise-pip
+  template peer EVPN_ROUTE_SERVERS
+    remote-as {{ host.get("route_server_asn", "")}}
+    ebgp-multihop 250
+    update-source loopback0
+    address-family l2vpn evpn
+      allowas-in 2
+      send-community
+      send-community extended
+{% for route_server in host.get("route_servers", "") %}
+  neighbor {{ route_server.ipv4 }}
+    inherit peer EVPN_ROUTE_SERVERS
+    description {{ route_server.name}}
+{% endfor %}

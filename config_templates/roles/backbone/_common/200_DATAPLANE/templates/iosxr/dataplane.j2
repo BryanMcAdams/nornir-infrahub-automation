@@ -1,0 +1,16 @@
+{% for controller in host.data.optics if controller.enable %}
+{% include "include/optics.j2" %}
+{% endfor %}
+!
+{% for breakout in host.data.breakout if breakout.enable %}
+{% include "include/breakout.j2" %}
+{% endfor %}
+!
+{% set hw_ports = host.data.get('port_hw_module') %}
+{% if hw_ports %}
+{% include "include/hw_module.j2" %}
+{% endif %}
+!
+{% include "include/interfaces.j2" %}
+!
+{% include "include/loopbacks.j2" %}

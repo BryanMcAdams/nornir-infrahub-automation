@@ -1,0 +1,19 @@
+{# AAA / TACACS+ ClearPass Configuration #}
+tacacs source-interface MgmtEth0/RP0/CPU0/0 vrf MGMT
+!
+aaa group server tacacs+ CLEARPASS
+ vrf MGMT
+{% if host.get("tacacs_server_primary") %}
+ server-private {{ host.get("tacacs_server_primary") }} port 49
+  key 7 {{ host.get("tacacs_key", "") }}
+{% endif %}
+{% if host.get("tacacs_server_secondary") %}
+ server-private {{ host.get("tacacs_server_secondary") }} port 49
+  key 7 {{ host.get("tacacs_key", "") }}
+{% endif %}
+!
+aaa authorization exec default group CLEARPASS local
+aaa authorization commands default group CLEARPASS local
+aaa authentication login default group CLEARPASS local
+aaa accounting commands default start-stop group CLEARPASS
+!

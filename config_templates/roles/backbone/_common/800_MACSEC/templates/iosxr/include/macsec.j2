@@ -1,0 +1,22 @@
+key chain MACSEC-KEY
+ macsec
+  key ff
+   key-string clear {{ host.macsec_key }} cryptographic-algorithm {{ host.get("macsec_key_algo", "") }}
+   lifetime 05:00:00 01 January 2015 infinite
+!
+macsec-policy MACSEC-POLICY
+ cipher-suite {{ host.get("macsec_cipher_suite", "") }}
+ conf-offset CONF-OFFSET-30
+ {# Needs verifcation
+ key-server-priority {{ id }}
+ #}
+ impose-overhead-on-bundle
+ security-policy must-secure
+!
+{% for interface in host.data.bundle_members if interface.macsec %}
+interface {{ interface.member }}
+ macsec psk-keychain MACSEC-KEY policy MACSEC-POLICY
+  !
+{% endfor %}
+!
+!

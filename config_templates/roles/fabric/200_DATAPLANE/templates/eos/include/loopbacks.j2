@@ -1,0 +1,12 @@
+{# Build underlay loopbacks #}
+{% for interface in host.data.underlay_loopbacks%}
+interface {{ interface.name }}
+  description [{{ interface.descr }}]
+  logging event link-status
+  ip address {{ interface.ipv4 }}
+  ipv6 address {{ interface.ipv6 }}
+  ipv6 enable
+  isis enable {{ host.get("site", "") | upper }}
+  isis network point-to-point
+!
+{% endfor %}

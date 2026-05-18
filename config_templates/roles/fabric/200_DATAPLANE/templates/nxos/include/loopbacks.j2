@@ -1,0 +1,15 @@
+{# Build underlay loopbacks #}
+{% for interface in host.data.underlay_loopbacks%}
+interface {{ interface.name }}
+  description {{ interface.descr }}
+  ip address {{ interface.ipv4 }}
+  {% if interface.get('secondary') -%}
+  ip address {{ interface.secondary }} secondary
+  {% endif -%}
+  ipv6 address {{ interface.ipv6 }}
+  isis network point-to-point
+  ip router isis {{ host.get("site", "") | upper }}
+  ipv6 router isis {{ host.get("site", "") | upper }}
+  ip pim sparse-mode
+!
+{% endfor %}

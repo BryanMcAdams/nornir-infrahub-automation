@@ -1,0 +1,175 @@
+{% set local_site = host.get("site", "") | upper %}
+!
+router bgp {{ host.get("asn", "") }}
+{% if host.get("border_leaf_asn") %}
+ neighbor-group BORDER_LEAF_V4
+  remote-as {{ host.get("border_leaf_asn", "") }}
+  bfd fast-detect
+  address-family ipv4 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("border_leaf_asn", "") | replace(".", ":") }}
+!
+ neighbor-group BORDER_LEAF_V6
+  remote-as {{ host.get("border_leaf_asn", "") }}
+  bfd fast-detect
+  address-family ipv6 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("border_leaf_asn", "") | replace(".", ":") }}
+{% endif %}
+!
+{% if host.get("srt_asn") %}
+ neighbor-group SRT_V4
+  remote-as {{ host.get("srt_asn", "") }}
+  bfd fast-detect
+  address-family ipv4 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("srt_asn", "") | replace(".", ":") }}
+!
+ neighbor-group SRT_V6
+  remote-as {{ host.get("srt_asn", "") }}
+  bfd fast-detect
+  address-family ipv6 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("srt_asn", "") | replace(".", ":") }}
+{% endif %}
+!
+{% if host.get("wrt_asn") %}
+ neighbor-group WRT_V4
+  remote-as {{ host.get("wrt_asn", "") }}
+  bfd fast-detect
+  address-family ipv4 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("wrt_asn", "") }}:{{ host.get("pop_code", "") }}
+{% endif %}
+!
+{% if host.get("ocs_asn") %}
+ neighbor-group OCS_V4
+  remote-as {{ host.get("ocs_asn", "") }}
+  bfd fast-detect
+  address-family ipv4 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("ocs_asn", "") | replace(".", ":") }}
+ !
+ neighbor-group OCS_V6
+  remote-as {{ host.get("ocs_asn", "") }}
+  bfd fast-detect
+  address-family ipv6 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("ocs_asn", "") | replace(".", ":") }}
+{% endif %}
+!
+{% if host.get("pop_code") %}
+ neighbor-group ERT_V4
+  remote-as {{ host.get("ert_asn", "") }}
+  bfd fast-detect
+  address-family ipv4 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("ert_asn", "") }}:{{ host.get("pop_code", "") }}
+!
+ neighbor-group ERT_V6
+  remote-as {{ host.get("ert_asn", "") }}
+  bfd fast-detect
+  address-family ipv6 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("ert_asn", "") }}:{{ host.get("pop_code", "") }}
+{% endif %}
+!
+{% if host.get("wan_core_asn") %}
+ neighbor-group WAN_CORE_V4
+  remote-as {{ host.get("asn", "") }}
+  bfd fast-detect
+  address-family ipv4 unicast
+   soft-reconfiguration inbound always
+!
+ neighbor-group WAN_CORE_V6
+  remote-as {{ host.get("asn", "") }}
+  bfd fast-detect
+  address-family ipv6 unicast
+   soft-reconfiguration inbound always
+{% endif %}
+!
+{% if host.get("bbn_asn") %}
+ neighbor-group BBN_V4
+  remote-as {{ host.get("bbn_asn", "") }}
+  bfd fast-detect
+  address-family ipv4 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("bbn_asn", "") }}:{{ host.get("pop_code", "") }}
+!
+ neighbor-group BBN_V6
+  remote-as {{ host.get("bbn_asn", "") }}
+  bfd fast-detect
+  address-family ipv6 unicast
+   send-community-ebgp
+   soft-reconfiguration inbound always
+   site-of-origin {{ host.get("bbn_asn", "") }}:{{ host.get("pop_code", "") }}
+{% endif %}
+!
+{% for vrf in host.data.services.l3vpn  %}
+ vrf {{ vrf.name }}
+  rd {{ macros.build_rds(vrf.name, host) }}
+  bgp bestpath as-path multipath-relax
+  address-family ipv4 unicast
+   maximum-paths ebgp 8
+   maximum-paths ibgp 8
+   additional-paths selection route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+   redistribute connected {{ "route-policy RPL_REDIST_CONNECTED" if vrf.name == "GRT-U" else "" }}
+   label mode per-vrf
+  !
+   address-family ipv6 unicast
+   maximum-paths ebgp 8
+   maximum-paths ibgp 8
+   additional-paths selection route-policy RPL_BGP_PIC_EDGE_MULTIPATH
+   redistribute connected {{ "route-policy RPL_REDIST_CONNECTED" if vrf.name == "GRT-U" else "" }}
+   label mode per-vrf
+   !
+{% for mvpn in host.data.services.mvpn if mvpn.name == vrf.name %}
+   address-family ipv4 mvpn
+{% endfor %}
+  !
+{# Function to handle IPv4 and IPv6 configurations #}
+{% macro bgp_neighbor_config(neighbor, peer_group, descr, rp_out, rp_in, password, default_originate, family) %}
+   neighbor {{ neighbor }}
+      use neighbor-group {{ peer_group }}_{{ family }}
+      description {{ descr | upper }}
+{% if password is defined %}
+      password {{ password }}
+{% endif %}
+{% if rp_in is defined %}
+      address-family ip{{ family | lower }} unicast
+        route-policy {{ rp_in }} in
+{% endif %}
+{% if rp_out is defined %}
+      address-family ip{{ family | lower }} unicast
+        route-policy {{ rp_out }} out
+{% endif %}
+{% if default_originate is defined and default_originate %}
+      address-family ip{{ family | lower }} unicast
+        default-originate
+{% endif %}
+{% endmacro %}
+{# BGP Config Templates #}
+{% for neighbor in vrf.bgp_neighbors if neighbor.enable %}
+ {# IPv4 address family Information #}
+ {% if neighbor['ipv4'] is defined %}
+ {{bgp_neighbor_config(neighbor['ipv4'], neighbor['peer_group'], neighbor['descr'], neighbor['rp4_out'], neighbor['rp4_in'], neighbor['password'], neighbor['default_originate'], 'V4') }}
+ {% endif %} 
+ !
+ {# IPv6 address family Information #}
+ {% if neighbor['ipv6'] is defined %}
+ {{bgp_neighbor_config(neighbor['ipv6'], neighbor['peer_group'], neighbor['descr'], neighbor['rp6_out'], neighbor['rp6_in'], neighbor['password'], neighbor['default_originate'], 'V6')}}
+ {% endif %}
+ !
+{% endfor %}
+{% endfor %}
+!
